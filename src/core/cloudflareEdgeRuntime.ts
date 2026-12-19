@@ -451,7 +451,7 @@ async function runQwenChat(userPrompt: string, state: VmTransmissionState, env: 
     .map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content.slice(0, 8000)}));
   try {
     const result = await env.AI.run(QWEN_CHAT_MODEL, {
-      messages: [...history, {role: 'user', content: userPrompt}],
+      messages: [{role: 'system', content: `Jesteś interfejsem rozmowy Shadow, działającym na Cloudflare Workers AI (Qwen 27B). A97 Omega jest lokalnym komponentem logicznym aplikacji, nie zdalnym modelem. Nie twierdź, że masz dostęp do Linux_Shadow_SI_VM, MCP lub narzędzi, jeśli nie został potwierdzony. Odpowiadaj naturalnie po polsku. Aktualny czas serwera UTC: ${new Date().toISOString()}; czas w Polsce: ${new Intl.DateTimeFormat('pl-PL', {timeZone:'Europe/Warsaw', dateStyle:'full', timeStyle:'long'}).format(new Date())}.`}, ...history, {role: 'user', content: userPrompt}],
       max_tokens: 4096,
     }) as {response?: string; choices?: Array<{message?: {content?: string}}>};
     const responseContent = (result.choices?.[0]?.message?.content ?? result.response ?? '').trim();
