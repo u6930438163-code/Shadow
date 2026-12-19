@@ -1,3 +1,4 @@
+import { isChatCheck } from '../core/a101Communication';
 import { CHAT_TEXT_ERROR, CHAT_TEXT_LIMIT } from '../core/chatLimits';
 import { parseGeneratedUi } from '../core/generatedUi';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -772,6 +773,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
           forceTools: useSubagent,
           targetAi: 'linux_shadow_si_vm',
         });
+        if (res.ok && isChatCheck(textToSend)) setRunAsRoot(false);
         if (!res.ok) {
           setAttachmentError(res.error || 'Nie udało się wysłać wiadomości.');
           if (!isQuickPrompt) setPendingAttachments(prev => prev.length ? prev : attachmentsToSend);

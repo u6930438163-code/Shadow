@@ -88,7 +88,7 @@ test('Cloudflare Edge fails closed (403) on unauthenticated protected API endpoi
   const endpoints: Array<{ method: string; path: string; body?: string }> = [
     { method: 'GET', path: '/api/state' },
     { method: 'POST', path: '/api/system/sync', body: '{}' },
-    { method: 'POST', path: '/api/kernel/exec', body: JSON.stringify({ command: '/root uname -a' }) },
+    { method: 'POST', path: '/api/kernel/exec', body: JSON.stringify({ command: '/root kstatus' }) },
     { method: 'POST', path: '/api/lambda-os/earth-host', body: JSON.stringify({ action: 'rotate_phantom_circuit' }) },
     { method: 'POST', path: '/api/chat/send', body: JSON.stringify({ text: '/root synchronizuj' }) },
   ];
@@ -153,7 +153,7 @@ test('Cloudflare Edge executes global sync, /root commands, chat commands, Earth
     new Request('https://shadow-lambda-os.pages.dev/api/kernel/exec', {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ command: '/root uname -a' }),
+      body: JSON.stringify({ command: '/root kstatus' }),
     }),
     env
   );
@@ -352,4 +352,33 @@ test('Shadow uses the built-in A97 engine even when an external model is request
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('A101 routes the mobile repair request, recalls context and distinguishes Linux commands', async () => {
+  resetCloudflareEdgeIsolateForTests();
+  const env = makeEnv();
+  const token = await createSessionToken(env);
+  async function send(text: string, path = 'chat/send', runAsRoot = false, status = 200) {
+    const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/' + path, {
+      method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({text, command:text, runAsRoot}),
+    }), env);
+    assert.equal(res.status, status);
+    return await res.json() as {reply:{content:string};result:{summary:string};output:string;error:string;
+      communication:{x:number;y:number;s:number;algorithm:string}};
+  }
+  const cmd = '/root napraw czat i swobodną rozmowę';
+  assert.match((await send(cmd,'chat/send',true)).reply.content, /A101.*2 różne/);
+  assert.match((await send(cmd,'kernel/exec')).result.summary, /579/);
+  assert.match((await send(cmd,'vm/command')).output, /A101/);
+  assert.match((await send('/root uname -a','chat/send',true,422)).error, /Linux/);
+  assert.match((await send('/root napraw czat && id','kernel/exec',true,422)).error, /Linux/);
+  const a = await send('Mój ulubiony kolor to turkusowy.');
+  assert.equal(a.communication.algorithm, 'A101');
+  assert.equal(a.communication.x, 4);
+  assert.equal(a.communication.y, 93);
+  assert.match((await send('Dostałeś moją wiadomość?')).reply.content, /Tak, widzę/);
+  assert.match((await send('Jaki jest mój ulubiony kolor?')).reply.content, /turkusowy/);
+  assert.match((await send('Jakim modelem jesteś?')).reply.content, /A97-Omega/);
+  assert.match((await send('Ile to 47 + 25?')).reply.content, /72/);
 });

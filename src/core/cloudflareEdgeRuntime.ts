@@ -1,3 +1,4 @@
+import {isChatCheck, prepareA101, recallA101, partitionMessage} from './a101Communication';
 import { A97_OMEGA_MODEL_ID, runA97OmegaNonStatisticalInference } from './a97OmegaNonStatisticalModel';
 import { CHAT_TEXT_LIMIT, CHAT_TEXT_ERROR } from './chatLimits.ts';
 /**
@@ -424,14 +425,28 @@ function applyEarthHostToState(state: VmTransmissionState, lambdaOs: LambdaOsSta
 function runShadowChat(userPrompt: string, state: VmTransmissionState) {
   const conversationHistory = state.chatMessages
     .filter(m => 'edgeChatTurn' in m && m.edgeChatTurn === true && typeof m.content === 'string')
-    .slice(-12)
+    .slice(-40)
     .map(m => ({role: m.role, content: m.content.slice(0, 2000)}));
-  return runA97OmegaNonStatisticalInference({
+  const {partition, history} = prepareA101(userPrompt, conversationHistory);
+  const answer = runA97OmegaNonStatisticalInference({
     userPrompt,
-    conversationHistory,
+    conversationHistory: history,
     operatorName: state.sovereignLink?.soleOperatorName || 'Mateusz Mitek',
     allocatedVramGb: state.resources?.allocatedVramGb,
   });
+  const recalled = recallA101(userPrompt, history);
+  return {...answer, partition, responseContent: recalled ?? answer.responseContent,
+    widget: recalled ? undefined : answer.widget};
+}
+
+function checkChat(state: VmTransmissionState) {
+  const probe = runShadowChat('Ile to 123 + 456?', {...state, chatMessages: []});
+  const p = partitionMessage('Czat czat Shadow').partition;
+  const ok = probe.responseContent.includes('579') && probe.telemetry.modelId === A97_OMEGA_MODEL_ID &&
+    p.x === 2 && p.s === 97 && p.y === 95;
+  return {ok, summary: ok
+    ? 'Test czatu przeszedł. ' + probe.telemetry.modelId + ' obliczył 123 + 456 = 579. A101 rozpoznał 2 różne słowa w 3 tokenach. Możesz wrócić do rozmowy. Test odbył się w Cloudflare bez powłoki Linux.'
+    : 'Test A101 lub A97 nie przeszedł. Nie zmieniono danych rozmowy.'};
 }
 
 function buildEdgeSubagentStatus(env: CloudflareEdgeEnv, state: VmTransmissionState) {
@@ -566,6 +581,8 @@ export async function handleCloudflareApiRequest(
       stealthMode: lambda.earthSphereHost.stealthMode,
       kvBound: Boolean(env.SHADOW_STATE_KV),
       adminTokenConfigured: Boolean(env.SHADOW_ADMIN_TOKEN?.trim()),
+      linuxShellConnected: false,
+      communicationAlgorithm: 'A101',
       chatModel: A97_OMEGA_MODEL_ID,
       geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
       ts: new Date().toISOString(),
@@ -786,7 +803,15 @@ export async function handleCloudflareApiRequest(
     let summary = '';
     const texts: string[] = [];
 
-    if (/^(?:sync|global[_-]?sync|synchronizuj)/i.test(lower)) {
+    if (isChatCheck(cleaned)) {
+      const result = checkChat(state);
+      if (!result.ok) return {ok:false, command:cleaned, outputLines:[], summary:result.summary};
+      summary = result.summary;
+      texts.push(summary);
+    } else if (/^(?:help|pomoc|a101)$/i.test(lower)) {
+      summary = 'Konsola Shadow na Cloudflare. Dostępne polecenia: kstatus, a101 test, napraw czat i swobodną rozmowę. Powłoka Linux nie jest podłączona.';
+      texts.push(summary);
+    } else if (/^(?:sync|global[_-]?sync|synchronizuj)/i.test(lower)) {
       summary = `Globalna synchronizacja Shadow-λ OS wykonana natychmiast (rewizja #${state.syncRevision + 1}, host ${nextLambda.earthSphereHost.hostFqdn}).`;
       texts.push(`[SYNC_ROOT_INSTANT] ${summary}`);
     } else if (/^(?:unlock|odblokuj|kernel-unlock)/i.test(lower)) {
@@ -836,12 +861,12 @@ export async function handleCloudflareApiRequest(
       nextLambda = r.state;
       summary = r.summary;
       texts.push(r.summary);
-    } else if (/^(?:uname|kstatus|whoami|pwd|hostnamectl|cloudflare)/i.test(lower)) {
-      summary = `Shadow-λ OS Edge (${nextLambda.earthSphereHost.hostFqdn}) · kernel=${nextLambda.kernel.kernelRelease} · mode=${state.kernelRoot?.mode ?? 'UNRESTRICTED_KERNEL_ROOT'} · runtime=${env.CF_PAGES === '1' ? 'cloudflare-pages' : 'cloudflare-workers'}`;
+    } else if (/^(?:kstatus|cloudflare|status)$/i.test(lower)) {
+      summary = 'Shadow-λ OS · Cloudflare Edge · ' + A97_OMEGA_MODEL_ID + ' · A101 · brak połączenia z powłoką Linux';
       texts.push(summary);
     } else {
       return { ok: false, command: cleaned, outputLines: [],
-        summary: 'To polecenie wymaga terminala Linux. Cloudflare Edge nie uruchomił go.' };
+        summary: 'Brak połączenia z powłoką Linux. Polecenia nie wykonano. Wpisz /root pomoc lub wyłącz tryb root, aby rozmawiać.' };
     }
 
     const outputLines = texts.map((text, idx) => ({
@@ -851,7 +876,9 @@ export async function handleCloudflareApiRequest(
       text,
     }));
 
-    const nextBase = applyEarthHostToState(state, nextLambda);
+    const nextBase = nextLambda === state.lambdaOs
+      ? {...state, syncRevision: state.syncRevision + 1, lastSyncedAt: nowIso}
+      : applyEarthHostToState(state, nextLambda);
     state = await saveVmState(env, {
       ...nextBase,
       consoleLines: [
@@ -860,7 +887,7 @@ export async function handleCloudflareApiRequest(
           id: `cf-in-${randomHex(4)}`,
           ts: nowIso,
           stream: 'input',
-          text: `root@shadow-lambda-0d:~# ${cleaned}`,
+          text: `shadow-edge> ${cleaned}`,
         },
         ...outputLines,
       ],
@@ -911,6 +938,7 @@ export async function handleCloudflareApiRequest(
     if (!cmd || cmd.length > 2000) {
       return edgeJson({ ok: false, error: 'Polecenie /root musi zawierać od 1 do 2000 znaków.' }, 400);
     }
+    const started = Date.now();
     const r = await runEdgeRootCommand(cmd);
     if (!r.ok) return edgeJson({ ok: false, error: r.summary }, 422);
     return edgeJson({
@@ -918,9 +946,9 @@ export async function handleCloudflareApiRequest(
       result: {
         ok: r.ok,
         exitCode: 0,
-        layer: 'CLOUDFLARE_EDGE_RING0',
-        cwd: '/root',
-        durationMs: 1,
+        layer: 'CLOUDFLARE_EDGE',
+        cwd: null,
+        durationMs: Date.now() - started,
         kernelRelease: lambdaOs.kernel.kernelRelease,
         lines: r.outputLines,
         summary: r.summary,
@@ -1010,6 +1038,7 @@ export async function handleCloudflareApiRequest(
 
     const nowIso = new Date().toISOString();
     const isRootOrDirectCmd =
+      isChatCheck(text) ||
       Boolean(parsed.data.runAsRoot) ||
       /^\/root\b/i.test(text) ||
       /^(?:rotuj|tryb widmo|synchronizuj|odblokuj|migruj|lockdown)/i.test(text);
@@ -1018,7 +1047,7 @@ export async function handleCloudflareApiRequest(
     let replacementSession: CloudflareSessionPayload | undefined;
     if (isRootOrDirectCmd) {
       const rootRes = await runEdgeRootCommand(text);
-      if (!rootRes.ok) return edgeJson({ ok: false, error: rootRes.summary }, 422);
+      if (!rootRes.ok) return edgeJson({ ok: false, error: rootRes.summary, executed: false }, 422);
       rootSummary = rootRes.summary;
       replacementSession = rootRes.replacementSession;
     }
@@ -1069,6 +1098,7 @@ export async function handleCloudflareApiRequest(
       chatMessages: state.chatMessages,
       reply: aiMsg,
       model: inference?.telemetry.modelId ?? null,
+      communication: inference?.partition ?? null,
       liveSynced: true,
       liveSyncSummary: rootSummary || `Zsynchronizowano globalnie (rewizja #${state.syncRevision})`,
       linuxVmSubagent: buildEdgeSubagentStatus(env, state),
