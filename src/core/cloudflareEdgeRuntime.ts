@@ -50,7 +50,7 @@ export interface CloudflareAssetsBinding {
   fetch(request: Request | string): Promise<Response>;
 }
 
-const QWEN_CHAT_MODEL = '@cf/qwen/qwen3.8-27b';
+const LLAMA_CHAT_MODEL = '@cf/meta/llama-3.1-8b-instruct';
 
 export interface CloudflareEdgeEnv {
   AI?: { run(model: string, input: { messages: Array<{role: string; content: string}>; max_tokens: number }): Promise<unknown> };
@@ -442,7 +442,7 @@ function runShadowChat(userPrompt: string, state: VmTransmissionState) {
   return shadowDialogue(userPrompt, conversationHistory);
 }
 
-async function runQwenChat(userPrompt: string, state: VmTransmissionState, env: CloudflareEdgeEnv) {
+async function runLlamaChat(userPrompt: string, state: VmTransmissionState, env: CloudflareEdgeEnv) {
   const local = runShadowChat(userPrompt, state);
   if (!env.AI) return null;
   const history = state.chatMessages
@@ -450,13 +450,13 @@ async function runQwenChat(userPrompt: string, state: VmTransmissionState, env: 
     .slice(-40)
     .map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content.slice(0, 8000)}));
   try {
-    const result = await env.AI.run(QWEN_CHAT_MODEL, {
+    const result = await env.AI.run(LLAMA_CHAT_MODEL, {
       messages: [...history, {role: 'user', content: userPrompt}],
       max_tokens: 4096,
     }) as {response?: string; choices?: Array<{message?: {content?: string}}>};
     const responseContent = (result.choices?.[0]?.message?.content ?? result.response ?? '').trim();
     if (!responseContent) return null;
-    return {...local, responseContent, model: QWEN_CHAT_MODEL, widget: undefined, usedFallback: false};
+    return {...local, responseContent, model: LLAMA_CHAT_MODEL, widget: undefined, usedFallback: false};
   } catch {
     return null;
   }
@@ -473,7 +473,7 @@ function buildEdgeSubagentStatus(env: CloudflareEdgeEnv, state: VmTransmissionSt
     singularityPoint: lambda.earthSphereHost.singularityPoint,
     kvBound: Boolean(env.SHADOW_STATE_KV),
     fallbackAlgorithm: 'disabled',
-    chatModel: env.AI ? QWEN_CHAT_MODEL : A97_OMEGA_MODEL_ID,
+    chatModel: env.AI ? LLAMA_CHAT_MODEL : A97_OMEGA_MODEL_ID,
     toolsCount: 6,
     recentExecutions: isolateSubagentHistory.slice(0, 20),
   };
@@ -596,7 +596,7 @@ export async function handleCloudflareApiRequest(
       adminTokenConfigured: Boolean(env.SHADOW_ADMIN_TOKEN?.trim()),
       linuxShellConnected: false,
       communicationAlgorithm: A97_OMEGA_MODEL_ID,
-      chatModel: env.AI ? QWEN_CHAT_MODEL : A97_OMEGA_MODEL_ID,
+      chatModel: env.AI ? LLAMA_CHAT_MODEL : A97_OMEGA_MODEL_ID,
       fallbackAlgorithm: 'disabled',
       ts: new Date().toISOString(),
     });
@@ -1132,10 +1132,10 @@ export async function handleCloudflareApiRequest(
       timestamp: nowIso,
     };
 
-    const inference = rootSummary === null ? await runQwenChat(text, state, env) : null;
+    const inference = rootSummary === null ? await runLlamaChat(text, state, env) : null;
     const aiText = rootSummary ?? inference?.responseContent;
     if (!aiText?.trim()) {
-      return edgeJson({ ok: false, error: 'Qwen Workers AI nie zwrócił odpowiedzi. Nie uruchomiono silnika zastępczego.' }, 503);
+      return edgeJson({ ok: false, error: 'Llama Workers AI nie zwrócił odpowiedzi. Nie uruchomiono silnika zastępczego.' }, 503);
     }
 
     const aiNowIso = new Date().toISOString();
