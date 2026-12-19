@@ -18,5 +18,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["dist", "java"]
+  "exclude": ["dist", "java", "**/*.remote-conflict-*.ts", "**/*.remote-conflict-*.tsx"]
 }

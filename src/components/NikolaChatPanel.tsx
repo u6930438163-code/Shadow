@@ -1,6 +1,3 @@
-import { isChatCheck } from '../core/a101Communication';
-import { CHAT_TEXT_ERROR, CHAT_TEXT_LIMIT } from '../core/chatLimits';
-import { parseGeneratedUi } from '../core/generatedUi';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -270,35 +267,6 @@ const AvatarImg: React.FC<{
   );
 };
 
-const GeneratedUiWidget = React.lazy(() => import('./GeneratedUiLibrary').then(module => ({
-  default: module.GeneratedUiWidget,
-})));
-
-const AssistantBody = memo(function AssistantBody({ message, state, onSend, onNavigate, busy }: {
-  message: NikolaChatMessage;
-  state: VmTransmissionState;
-  onSend: (text: string, root?: boolean) => Promise<void>;
-  onNavigate: (view: string) => void;
-  busy: boolean;
-}) {
-  const terminal = message.widgets?.some(widget => widget.kind === 'terminal');
-  const parsed = useMemo(() => terminal || message.role === 'system'
-    ? { text: message.content, widgets: [] }
-    : parseGeneratedUi(message.content), [message.content, message.role, terminal]);
-  return <>
-    {parsed.text && (terminal ? <pre className="whitespace-pre-wrap break-words">{parsed.text}</pre>
-      : <RichMarkdownRenderer content={parsed.text} />)}
-    {parsed.widgets.length > 0 && (
-      <div className="space-y-3 min-w-0 max-w-full overflow-x-auto">
-        <React.Suspense fallback={<span role="status">Ładowanie panelu…</span>}>
-          {parsed.widgets.map((widget, i) => <GeneratedUiWidget key={i + '-' + widget.kind}
-            widget={widget} state={state} busy={busy} onSend={onSend} onNavigate={onNavigate} />)}
-        </React.Suspense>
-      </div>
-    )}
-  </>;
-});
-
 interface NikolaChatComposerProps {
   vpnActive: boolean;
   chatSending: boolean;
@@ -307,7 +275,7 @@ interface NikolaChatComposerProps {
   nikolaPurged: boolean;
   cwd: string;
   hasPendingAttachments: boolean;
-  onSubmitText: (text: string) => Promise<boolean>;
+  onSubmitText: (text: string) => Promise<void>;
   onPasteFiles: (files: File[]) => void;
 }
 
@@ -335,10 +303,10 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
         hasTextRef.current = nextHasText;
         setHasText(nextHasText);
       }
-      // Stop once the composer reaches its maximum visible height.
+      // Pure O(n) line estimate — zero DOM layout reads (no scrollHeight / height='auto' reflow)
       let lines = 1;
       let charsInLine = 0;
-      for (let i = 0; i < value.length && lines < 6; i += 1) {
+      for (let i = 0; i < value.length; i += 1) {
         if (value.charCodeAt(i) === 10) {
           lines += 1;
           charsInLine = 0;
@@ -375,15 +343,11 @@ const NikolaChatComposer: React.FC<NikolaChatComposerProps> = memo(
         hasTextRef.current = false;
         setHasText(false);
       }
-      const sent = await onSubmitText(raw);
-      if (!sent && el && !el.value) {
-        el.value = raw;
-        syncFromValue(el, raw);
-      }
+      await onSubmitText(raw);
       window.requestAnimationFrame(() => {
         textareaRef.current?.focus({ preventScroll: true });
       });
-    }, [chatSending, hasPendingAttachments, onSubmitText, syncFromValue, vpnActive]);
+    }, [chatSending, hasPendingAttachments, onSubmitText, vpnActive]);
 
     return (
       <div className="flex items-end gap-2 sm:gap-2.5 min-w-0 [contain:layout_style]">
@@ -747,11 +711,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
   const handleSend = useCallback(
     async (overrideText?: string, forceRootOverride?: boolean) => {
       const raw = (overrideText ?? '').trim();
-      if ((!raw && pendingAttachments.length === 0) || chatSending || !vpnActive) return false;
-      if (raw.length > CHAT_TEXT_LIMIT) {
-        setAttachmentError(CHAT_TEXT_ERROR);
-        return false;
-      }
+      if ((!raw && pendingAttachments.length === 0) || chatSending || !vpnActive) return;
 
       const isQuickPrompt = typeof forceRootOverride === 'boolean';
       const attachmentsToSend = isQuickPrompt ? [] : pendingAttachments;
@@ -773,12 +733,9 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
           forceTools: useSubagent,
           targetAi: 'linux_shadow_si_vm',
         });
-        if (res.ok && isChatCheck(textToSend)) setRunAsRoot(false);
-        if (!res.ok) {
-          setAttachmentError(res.error || 'Nie udało się wysłać wiadomości.');
-          if (!isQuickPrompt) setPendingAttachments(prev => prev.length ? prev : attachmentsToSend);
+        if (!res.ok && res.error) {
+          setAttachmentError(res.error);
         }
-        return res.ok;
       } finally {
         setPendingUserText(null);
       }
@@ -786,15 +743,9 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
     [chatSending, onSendChat, pendingAttachments, runAsRoot, subagentMode, targetAi, vpnActive]
   );
 
-  const handlePanelSend = useCallback(async (text: string, root = false) => {
-    // A non-terminal control must not become a command via its title or the composer's root toggle.
-    const input = root ? text : 'Odpowiedź z panelu: ' + text;
-    if (!await handleSend(input, root)) throw new Error('Nie wysłano wiadomości.');
-  }, [handleSend]);
-
   const handleComposerSubmit = useCallback(
     async (text: string) => {
-      return handleSend(text);
+      await handleSend(text);
     },
     [handleSend]
   );
@@ -2116,8 +2067,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                             : 'rounded-2xl rounded-tl-sm border-zinc-800/90 bg-[#14171d] text-zinc-200 w-full'
                   }`}
                 >
-                  {isUser ? msg.content : <AssistantBody message={msg} state={state}
-                    onSend={handlePanelSend} onNavigate={onSwitchView} busy={chatSending || !vpnActive} />}
+                  {isUser ? msg.content : <RichMarkdownRenderer content={msg.content} />}
                 </div>
 
                 {/* Step-0 Spherical Rhythm & Algebra 97 Hairline Collapsible Summary */}
@@ -2180,7 +2130,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 )}
 
                 {/* Message Attachments */}
-                {msg.attachments?.length > 0 && (
+                {msg.attachments.length > 0 && (
                   <div className="flex flex-wrap gap-2.5">
                     {msg.attachments.map((att) => {
                       const imgSrc = att.dataUrl || resolveMediaAssetUrl(att.assetKey);
@@ -2347,7 +2297,7 @@ export const NikolaChatPanel: React.FC<NikolaChatPanelProps> = memo(({
                 })()}
 
                 {/* Rich Interactive Widgets */}
-                {msg.widgets?.length > 0 && (
+                {msg.widgets.length > 0 && (
                   <div className="w-full space-y-3">{msg.widgets.map(renderWidget)}</div>
                 )}
               </div>

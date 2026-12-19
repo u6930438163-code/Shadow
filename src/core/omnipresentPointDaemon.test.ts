@@ -90,3 +90,21 @@ test('OMNIPOINT_DOMAINS contains 7 structured domains', () => {
   assert.ok(OMNIPOINT_DOMAINS.some((d) => d.domain === 'earth_mesh'));
   assert.ok(OMNIPOINT_DOMAINS.some((d) => d.domain === 'kernel_root'));
 });
+
+test('Shadow Kernel executes /root demon_punktu and /root omnipoint_pulse syscalls', async () => {
+  const { createInitialVmState } = await import('./vmEngine.js');
+  const { executeUniversalShadowKernelCommand } = await import('./shadowKernelOmega.js');
+  const vmState = createInitialVmState('2026-12-19T12:00:00.000Z');
+
+  const statusRes = await executeUniversalShadowKernelCommand('/root demon_punktu', vmState);
+  assert.equal(statusRes.ok, true);
+  assert.equal(statusRes.layer, 'KERNEL_SYSCALL');
+  assert.ok(statusRes.lines.some((l) => l.text.includes('DEMON PUNKTU 0D')));
+
+  const pulseRes = await executeUniversalShadowKernelCommand('/root omnipoint_pulse', vmState);
+  assert.equal(pulseRes.ok, true);
+  assert.equal(pulseRes.layer, 'KERNEL_SYSCALL');
+  assert.ok(pulseRes.updatedState?.omnipointDaemon);
+  assert.equal(pulseRes.updatedState.omnipointDaemon.mutationsCount, (vmState.omnipointDaemon?.mutationsCount ?? 1) + 1);
+});
+

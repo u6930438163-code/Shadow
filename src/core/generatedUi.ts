@@ -15,24 +15,10 @@ export function validateGeneratedUi(value:unknown):GeneratedUi|null {
 }
 export function parseGeneratedUi(content:string):{text:string;widgets:GeneratedUi[]} {
  const widgets:GeneratedUi[]=[];
- if (!content.includes('shadow-ui')) return {text: content, widgets};
  const text=content.replace(/(?:^|\n)\x60{3}shadow-ui[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}(?=\r?\n|$)/g,(block,body:string)=>{
   if(body.length>64000||widgets.length>=8)return block;
   try {const values=JSON.parse(body);const parsed=(Array.isArray(values)?values:[values]).slice(0,8-widgets.length).map(validateGeneratedUi);if(!parsed.length||parsed.some(v=>!v))return block;widgets.push(...parsed as GeneratedUi[]);return '\n';}catch{return block;}
  });
  return {text:text.trim(),widgets};
 }
-export const GENERATED_UI_INSTRUCTION = [
-  'Czat obsługuje interaktywne panele. Korzystaj z nich, gdy pomagają wykonać zadanie lub użytkownik o nie prosi.',
-  'Do porównań stosuj table lub chart, do kroków checklist, do ustawień form, do wyborów poll, do podglądu zmian diff, do zasobów infrastructure, do obsługi powłoki terminal.',
-  'W zwykłej rozmowie odpowiadaj naturalnie. Nie wymyślaj pomiarów. Nie wpisuj poleceń do terminala za użytkownika.',
-  'Pisz tak szczegółowo, jak wymaga pytanie. Nie skracaj kodu ani opisów na życzenie pełnej wersji.',
-  'Po objaśnieniu dodaj osobny blok Markdown shadow-ui z poprawnym JSON (obiekt lub tablica, maksymalnie 8 paneli).',
-  'Przykład składni:',
-  '```shadow-ui',
-  '{"kind":"checklist","title":"Weryfikacja","items":["Uruchom testy","Sprawdź wynik"]}',
-  '```',
-  'Dozwolone kind: ' + UI_KINDS.join(', ') + '.',
-  'Każdy panel ma kind i title. Opcjonalne pola: description, text, secondaryText, items (teksty), columns, rows (tablice komórek), points ([{label,value}]), chartType (line/bar/pie/area/scatter), fields ([{label,type:text/number/range/checkbox/select/date,value,min,max,options}]).',
-  'Panele nie wykonują operacji automatycznie. Nie umieszczaj kodu wykonawczego w konfiguracji.',
-].join('\n');
+export const GENERATED_UI_INSTRUCTION = 'Opcjonalny format wizualizacji Shadow UI: możesz dowolnie łączyć tekst i osobne bloki Markdown z językiem shadow-ui, zawierające wyłącznie JSON (obiekt lub tablica do 8 obiektów). Każdy obiekt: kind, title, description, text, secondaryText, items (tablica tekstów), columns, rows (tablice komórek), points ([{label,value:number}]), chartType (line/bar/pie/area/scatter), fields ([{label,type:text/number/range/checkbox/select/date,value,min,max,options}]). Dozwolone kind: '+UI_KINDS.join(', ')+'. Dane liczbowe podawaj tylko gdy znane albo oznaczone jako przykład. Panel infrastruktury odczytuje stan aplikacji. Kontrolki nie wykonują kodu ani automatycznych operacji; operator sam decyduje o wysłaniu danych. Format jest opcjonalny, nie zastępuje zwykłej swobodnej rozmowy.';

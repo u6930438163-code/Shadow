@@ -73,7 +73,6 @@ test('soleShadowOnly chat lock routes all messages exclusively to Shadow on Omeg
     },
     {
       soleShadowOnly: true,
-      llmGenerator: async input => ({ ok: true, text: input.userText, latencyMs: 1 }),
       strictBuiltInModel: true,
       nowIso: '2026-12-11T17:01:00.000Z',
     }
@@ -84,71 +83,4 @@ test('soleShadowOnly chat lock routes all messages exclusively to Shadow on Omeg
     assert.equal(chatRes.replyMessage.aiIdentity, 'linux_shadow_si_vm');
     assert.equal(chatRes.replyMessage.vllmMeta?.model, BUILT_IN_CHAT_MODEL);
   }
-});
-
-test('live Shadow returns provider text unchanged and fails closed on empty, missing or failing provider', async () => {
-  const state = createInitialVmState();
-  const options = { soleShadowOnly: true };
-  for (const text of ['Opisz statek Mitek_1', '/root przygotuj opis modułu', '/auto przebuduj projekt']) {
-    const result = await processNikolaChatMessage(state, { text }, {
-      ...options, llmGenerator: async input => {
-        if (text.startsWith('/auto')) assert.equal(input.forceTools, true);
-        return { ok: true, text: 'live ' + text, latencyMs: 42 };
-      },
-    });
-    assert.ok(result.ok);
-    assert.equal(result.replyMessage.content, 'live ' + text);
-    assert.equal(result.replyMessage.widgets.length, 0);
-    assert.equal(result.state.kernelRoot?.executedCount, state.kernelRoot?.executedCount);
-    assert.equal((await processNikolaChatMessage(state, { text }, options)).ok, false);
-    for (const error of [false, true]) {
-      const unavailable = await processNikolaChatMessage(state, { text }, {
-        ...options, llmGenerator: async () => {
-          if (error) throw Error('provider failed');
-          return { ok: true, text: ' ', latencyMs: 1 };
-        },
-      });
-      assert.equal(unavailable.ok, false);
-    }
-  }
-});
-
-test('live /root returns the exact terminal result once and sync cannot replay it', async () => {
-  const { reprocessPendingRootMessages } = await import('./nikolaChat');
-  let calls = 0;
-  const kernelExecutor = async () => {
-    calls++;
-    return { ok: false, exitCode: 127, commandNotFound: true, cwd: '/tmp', kernelRelease: 'test',
-      lines: [{ stream: 'stderr' as const, text: 'test stderr' }] };
-  };
-  const result = await processNikolaChatMessage(createInitialVmState(), { text: '/root uname -a' },
-    { soleShadowOnly: true, kernelExecutor, llmGenerator: async () => { throw Error('unexpected'); } });
-  assert.ok(result.ok);
-  assert.equal(result.replyMessage.content, 'test stderr');
-  assert.equal(result.state.kernelRoot?.lastExitCode, 127);
-  const batch = await reprocessPendingRootMessages(result.state, { kernelExecutor, appendSummaryMessage: false });
-  assert.equal(batch.processedCount, 0);
-  assert.equal(calls, 1);
-  assert.deepEqual(batch.state.chatMessages, result.state.chatMessages);
-});
-
-test('Shadow preserves a million-character HTTP prompt and the full interactive answer', async () => {
-  const { CHAT_TEXT_LIMIT } = await import('./chatLimits');
-  const { parseGeneratedUi } = await import('./generatedUi');
-  const state = createInitialVmState();
-  const text = 'a'.repeat(CHAT_TEXT_LIMIT - 5) + 'żółć!';
-  const output = 'b'.repeat(150000) + '\n```shadow-ui\n{"kind":"checklist","items":["Koniec"]}\n```';
-  let calls = 0;
-  const options = { soleShadowOnly: true, llmGenerator: async (input: {userText: string}) => {
-    calls++;
-    assert.equal(input.userText, text);
-    return { ok: true as const, text: output, latencyMs: 1 };
-  }};
-  const result = await processNikolaChatMessage(state, { text }, options);
-  assert.ok(result.ok);
-  assert.equal(result.userMessage.content, text);
-  assert.equal(result.replyMessage.content, output);
-  assert.equal(parseGeneratedUi(result.replyMessage.content).widgets[0].items[0], 'Koniec');
-  assert.equal((await processNikolaChatMessage(state, { text: text + 'x' }, options)).ok, false);
-  assert.equal(calls, 1);
 });

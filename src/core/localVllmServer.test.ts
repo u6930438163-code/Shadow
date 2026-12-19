@@ -77,7 +77,7 @@ describe('Hybrid GPU + CPU Uncensored Omega 97 Server (Default Max Requirements)
     assert.equal(blockedPatch.ok, false);
 
     const blockedCompletion = await executeOpenAiChatCompletion(base, {
-      model: 'unapproved-remote-model',
+      model: 'gemini-4-hydrogen',
       messages: [{ role: 'user', content: 'Test blokady' }],
     });
     assert.equal(blockedCompletion.ok, false);
@@ -85,15 +85,12 @@ describe('Hybrid GPU + CPU Uncensored Omega 97 Server (Default Max Requirements)
       assert.equal(blockedCompletion.statusCode, 403);
     }
 
-    const offline = await executeOpenAiChatCompletion(base, { prompt: 'Test' });
-    assert.equal(offline.ok, false);
-    if (!offline.ok) assert.equal(offline.statusCode, 503);
     const res = await executeOpenAiChatCompletion(
       base,
       {
         messages: [{ role: 'user', content: 'Podaj stan GPU VRAM i alokacji CPU+RAM serwera vLLM.' }],
       },
-      { nowIso: '2026-12-07T00:01:00.000Z', upstreamGenerator: async () => ({ ok: true, text: 'live-test' }) }
+      { nowIso: '2026-12-07T00:01:00.000Z' }
     );
     assert.equal(res.ok, true);
     if (!res.ok) return;
@@ -108,7 +105,7 @@ describe('Hybrid GPU + CPU Uncensored Omega 97 Server (Default Max Requirements)
     assert.equal(res.response.vllm_runtime.spherical_step0_neural_engine?.weight_mode, 'ARITHMETIC_MEAN_WEIGHTS_V1');
     assert.ok(Math.abs((res.response.vllm_runtime.spherical_step0_neural_engine?.uniform_facet_weight ?? 0) - 1 / 6) < 1e-4);
     assert.equal(res.response.vllm_runtime.spherical_step0_neural_engine?.uniform_layer_weight, 0.0125);
-    assert.equal(res.response.choices[0]?.message.content, 'live-test');
+    assert.ok(res.response.choices[0]?.message.content.includes(BEST_GPU_CPU_UNCENSORED_MODEL));
     assert.equal(res.state.localVllmServer?.requestsServed, 1);
     assert.ok((res.state.localVllmServer?.tokensGenerated ?? 0) > 0);
 

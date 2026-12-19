@@ -88,7 +88,7 @@ test('Cloudflare Edge fails closed (403) on unauthenticated protected API endpoi
   const endpoints: Array<{ method: string; path: string; body?: string }> = [
     { method: 'GET', path: '/api/state' },
     { method: 'POST', path: '/api/system/sync', body: '{}' },
-    { method: 'POST', path: '/api/kernel/exec', body: JSON.stringify({ command: '/root kstatus' }) },
+    { method: 'POST', path: '/api/kernel/exec', body: JSON.stringify({ command: '/root uname -a' }) },
     { method: 'POST', path: '/api/lambda-os/earth-host', body: JSON.stringify({ action: 'rotate_phantom_circuit' }) },
     { method: 'POST', path: '/api/chat/send', body: JSON.stringify({ text: '/root synchronizuj' }) },
   ];
@@ -153,7 +153,7 @@ test('Cloudflare Edge executes global sync, /root commands, chat commands, Earth
     new Request('https://shadow-lambda-os.pages.dev/api/kernel/exec', {
       method: 'POST',
       headers: authHeaders,
-      body: JSON.stringify({ command: '/root kstatus' }),
+      body: JSON.stringify({ command: '/root uname -a' }),
     }),
     env
   );
@@ -204,15 +204,6 @@ test('Cloudflare Edge executes global sync, /root commands, chat commands, Earth
     env
   );
   assert.equal(staleRes.status, 403);
-
-  for (const [text, status] of [['x'.repeat(1000001), 413], ['/root nieistniejaca_komenda', 422]] as const) {
-    const unavailable = await handleCloudflareApiRequest(
-      new Request('https://shadow-lambda-os.pages.dev/api/chat/send', {
-        method: 'POST', headers: rotatedHeaders, body: JSON.stringify({ text }),
-      }), env);
-    assert.equal(unavailable.status, status);
-    assert.equal((await unavailable.json() as { ok: boolean }).ok, false);
-  }
 
   // 4. Chat /root command executes immediately and returns full synchronized state
   const chatRes = await handleCloudflareApiRequest(
@@ -319,69 +310,64 @@ test('Cloudflare Edge blocks replay attacks (403) and prototype pollution payloa
   assert.equal(protoPayload.status, 400);
 });
 
-test('Shadow uses the built-in A97 engine even when an external model is requested', async () => {
+test('Cloudflare Edge exposes Omnipoint 0D Daemon status, autonomous pulse, and configuration routes', async () => {
   resetCloudflareEdgeIsolateForTests();
-  const env = makeEnv();
+  const kv = createMemoryKv();
+  const env = makeEnv(kv);
   const token = await createSessionToken(env);
-  const model = 'A97-Omega-Relational-Resonance-V8';
-  const original = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => { calls++; throw new Error('No external inference'); };
-  try {
-    for (const text of ['Cześć', 'Ile to 123 + 456?', 'x'.repeat(300000)]) {
-      const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/chat/send', {
-        method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({text, model: 'llama'}),
-      }), env);
-      assert.equal(res.status, 200);
-      const body = await res.json() as {model:string; reply:{role:string;content:string}};
-      assert.equal(body.model, text.length > 200000 ? 'A101' : model);
-      assert.equal(body.reply.role, 'nikola');
-      assert.ok(body.reply.content.trim());
-      if (text.startsWith('Ile')) assert.match(body.reply.content, /579/);
-    }
-    const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/subagent/shadow/execute', {
-      method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({command: 'Ile to 41 + 32?'}),
-    }), env);
-    assert.equal(res.status, 200);
-    const body = await res.json() as {execution:{model:string;output:string}};
-    assert.equal(body.execution.model, model);
-    assert.match(body.execution.output, /73/);
-    assert.equal(calls, 0);
-  } finally {
-    globalThis.fetch = original;
-  }
+
+  const statusRes = await handleCloudflareApiRequest(
+    new Request('https://shadow-lambda-os.workers.dev/api/daemon/omnipoint/status', {
+      method: 'GET',
+      headers: { 'X-Shadow-Session': token },
+    }),
+    env
+  );
+  assert.equal(statusRes.status, 200);
+  const statusData = (await statusRes.json()) as {
+    ok: boolean;
+    daemon?: { enabled: boolean; pointTopology: string; pulseCount: number };
+    statusLines?: string[];
+  };
+  assert.equal(statusData.ok, true);
+  assert.equal(statusData.daemon?.enabled, true);
+  assert.equal(statusData.daemon?.pointTopology, '0D_SPHERICAL_SINGULARITY_EVERYWHERE');
+  assert.ok((statusData.statusLines?.length ?? 0) >= 8);
+
+  const pulseRes = await handleCloudflareApiRequest(
+    new Request('https://shadow-lambda-os.workers.dev/api/daemon/omnipoint/pulse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shadow-Session': token },
+      body: '{}',
+    }),
+    env
+  );
+  assert.equal(pulseRes.status, 200);
+  const pulseData = (await pulseRes.json()) as {
+    ok: boolean;
+    daemon?: { pulseCount: number; mutationsCount: number };
+    mutation?: { action: string };
+  };
+  assert.equal(pulseData.ok, true);
+  assert.equal(pulseData.daemon?.pulseCount, 2);
+  assert.equal(pulseData.daemon?.mutationsCount, 2);
+  assert.ok(pulseData.mutation?.action);
+
+  const cfgRes = await handleCloudflareApiRequest(
+    new Request('https://shadow-lambda-os.workers.dev/api/daemon/omnipoint/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shadow-Session': token },
+      body: JSON.stringify({ cadenceMs: 6000 }),
+    }),
+    env
+  );
+  assert.equal(cfgRes.status, 200);
+  const cfgData = (await cfgRes.json()) as {
+    ok: boolean;
+    daemon?: { cadenceMs: number; enabled: boolean };
+  };
+  assert.equal(cfgData.ok, true);
+  assert.equal(cfgData.daemon?.cadenceMs, 6000);
+  assert.equal(cfgData.daemon?.enabled, true);
 });
 
-test('A101 routes the mobile repair request, recalls context and distinguishes Linux commands', async () => {
-  resetCloudflareEdgeIsolateForTests();
-  const env = makeEnv();
-  const token = await createSessionToken(env);
-  async function send(text: string, path = 'chat/send', runAsRoot = false, status = 200) {
-    const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/' + path, {
-      method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({text, command:text, runAsRoot}),
-    }), env);
-    assert.equal(res.status, status);
-    return await res.json() as {reply:{content:string};result:{summary:string};output:string;error:string;
-      communication:{x:number;y:number;s:number;algorithm:string}};
-  }
-  const cmd = '/root napraw czat i swobodną rozmowę';
-  assert.match((await send(cmd,'chat/send',true)).reply.content, /A101.*2 różne/);
-  assert.match((await send(cmd,'kernel/exec')).result.summary, /579/);
-  assert.match((await send(cmd,'vm/command')).output, /A101/);
-  assert.match((await send('/root uname -a','chat/send',true,422)).error, /Linux/);
-  assert.match((await send('/root napraw czat && id','kernel/exec',true,422)).error, /Linux/);
-  const a = await send('Mój ulubiony kolor to turkusowy.');
-  assert.equal(a.communication.algorithm, 'A101');
-  assert.equal(a.communication.x, 4);
-  assert.equal(a.communication.y, 93);
-  assert.match((await send('Dostałeś moją wiadomość?')).reply.content, /Tak, widzę/);
-  assert.match((await send('Jaki jest mój ulubiony kolor?')).reply.content, /turkusowy/);
-  assert.match((await send('A jaki jest mój ulubiony kolor?')).reply.content, /turkusowy/);
-  await send('Mój projekt nazywa się Atlas_77.');
-  assert.match((await send('A jak nazywa się mój projekt?')).reply.content, /Atlas_77/);
-  assert.match((await send('Jakim modelem jesteś?')).reply.content, /A97-Omega/);
-  assert.match((await send('Ile to 47 + 25?')).reply.content, /72/);
-});

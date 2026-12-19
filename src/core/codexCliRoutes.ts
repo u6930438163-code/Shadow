@@ -26,7 +26,7 @@ async function loginStatus() {
 
 async function mcpRegistered() {
   try {
-    const result = await run('codex', ['mcp', 'get', 'shadow', '--json'], options);
+    const result = await run('codex', ['mcp', 'get', 'project_linux_client', '--json'], options);
     const config = JSON.parse(result.stdout);
     const transport = config.transport ?? config;
     return transport.command === process.execPath && Array.isArray(transport.args) && transport.args[0] === script && config.enabled !== false;
@@ -99,7 +99,7 @@ export function mountCodexCliRoutes(app: Express, isLocked: () => boolean) {
       if (!(await loginStatus()).chatgpt) return res.status(409).json({ ok: false, error: 'Najpierw zaloguj Codex przez ChatGPT.' });
       if (!(await mcpRegistered())) await run(process.execPath, [script, '--register'], { ...options, timeout: 45000 });
       const registered = await mcpRegistered();
-      return res.status(registered ? 200 : 502).json({ ok: registered, registered, error: registered ? undefined : 'Nie potwierdzono konfiguracji MCP. Sprawdź codex mcp get shadow.' });
+      return res.status(registered ? 200 : 502).json({ ok: registered, registered, error: registered ? undefined : 'Nie potwierdzono konfiguracji MCP. Sprawdź codex mcp get project_linux_client.' });
     } catch { return res.status(502).json({ ok: false, error: 'Nie udało się zarejestrować MCP. Sprawdź wersję CLI i istniejący wpis MCP.' }); }
     finally { registering = false; }
   });

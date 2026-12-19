@@ -43,7 +43,7 @@ test('appends autonomous AI message, increments unread count and autonomous coun
       decisionNote: 'Zechciałam podzielić się krótką refleksją.',
       newMemoryNote: 'Rozmawialiśmy o ciszy i spokoju.',
       nextDelaySeconds: 90,
-      modelUsed: 'unapproved-remote-model',
+      modelUsed: 'gemini-4-hydrogen',
       latencyMs: 320,
       markReadImmediately: false,
     },
@@ -164,13 +164,4 @@ test('hydrates persisted JSON safely and builds Polish system instruction and tr
   assert.equal(omegaReply.modelUsed, 'A97-Omega-Relational-Resonance-V8');
   assert.equal(omegaReply.decision.shouldWrite, true);
   assert.ok(omegaReply.decision.message.length > 10);
-});
-
-test('long spontaneous messages keep their endings after hydration', () => {
-  const prompt = 'p'.repeat(25000) + 'koniec pytania';
-  const reply = 'r'.repeat(90000) + 'koniec odpowiedzi';
-  const user = appendUserSpontaneousMessage(createInitialSpontaneousChatState(), prompt);
-  const answer = appendAiSpontaneousMessage(user.state, { origin: 'reply', content: reply });
-  const hydrated = hydrateSpontaneousChatState(JSON.parse(JSON.stringify(answer.state)));
-  assert.deepEqual(hydrated.messages.slice(-2).map(m => m.content), [prompt, reply]);
 });

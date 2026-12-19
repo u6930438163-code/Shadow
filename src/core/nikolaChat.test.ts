@@ -56,7 +56,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
     assert.ok(termWidget && termWidget.kind === 'terminal');
     assert.equal(termWidget.executedAs, 'root');
     assert.equal(termWidget.command, 'uname -a');
-    assert.ok(termWidget.lines.some((l) => l.text.includes(state.endpoint.kernelVersion)));
+    assert.ok(termWidget.lines.some((l) => l.text.includes('6.12.14-ai-studio-local')));
 
     const forcedRes = await processNikolaChatMessage(
       res.state,
@@ -396,7 +396,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
     assert.equal(rootChatRes.replyMessage.subagentMeta?.subagentId, 'aegis2-aistudio-subagent');
     assert.ok(rootChatRes.replyMessage.widgets.some((w) => w.kind === 'terminal'));
 
-    // 3. Natural-language command routed to local Subagent AEGIS-2 (agentId='aegis2', forceTools=true)
+    // 3. Natural-language command routed to Gemini Subagent AEGIS-2 (agentId='aegis2', forceTools=true)
     const llmChatRes = await processNikolaChatMessage(
       rootChatRes.state,
       { text: 'Przeanalizuj strukturę src/App.tsx w tym projekcie' },
@@ -413,11 +413,11 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
             ok: true,
             text: 'Przeanalizowałem src/App.tsx jako Subagent AEGIS-2.',
             latencyMs: 25,
-            modelUsed: 'unapproved-remote-model',
+            modelUsed: 'gemini-4-hydrogen',
             subagentMeta: {
               subagentId: 'aegis2-aistudio-subagent',
               runtime: 'ai-studio-project',
-              model: 'unapproved-remote-model',
+              model: 'gemini-4-hydrogen',
               rounds: 1,
               latencyMs: 25,
               toolCalls: [
@@ -633,7 +633,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
     if (!turn2.ok) return;
     assert.equal(turn2.replyMessage.aiIdentity, 'linux_shadow_si_vm');
     assert.ok(turn2.replyMessage.content.includes('A97-Omega-Relational-Resonance-V8'));
-    assert.ok(turn2.replyMessage.content.includes(turn1.state.endpoint.kernelVersion));
+    assert.ok(turn2.replyMessage.content.includes('6.12.14'));
     assert.ok(!turn2.replyMessage.content.includes('Krótki żart z naszej stacji'));
     assert.equal(turn2.replyMessage.widgets.length, 0);
 
@@ -897,14 +897,14 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
           ok: true,
           text: 'Jako AEGIS-2 najbardziej fascynuje mnie w kosmosie to, jak daleko sięga światło dawnych gwiazd.',
           latencyMs: 22,
-          modelUsed: 'test-dual',
+          modelUsed: 'gemini-test-dual',
         };
       }
       return {
         ok: true,
         text: 'Jako Linux_Shadow_SI_VM uwielbiam ciszę nocnego nieba i skalę galaktyk.',
         latencyMs: 19,
-        modelUsed: 'test-dual',
+        modelUsed: 'gemini-test-dual',
       };
     };
     const d1 = await processNikolaChatMessage(
@@ -1025,7 +1025,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
 
     const blockedRes = await processNikolaChatMessage(
       baseState,
-      { text: 'Test zablokowanego modelu', targetAi: 'linux_shadow_si_vm', model: 'unapproved-remote-model' },
+      { text: 'Test zablokowanego modelu', targetAi: 'linux_shadow_si_vm', model: 'gemini-4-hydrogen' },
       { nowIso: '2026-12-09T14:00:02.000Z' }
     );
     assert.equal(blockedRes.ok, false);

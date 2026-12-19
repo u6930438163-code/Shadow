@@ -16,8 +16,6 @@ export function shouldEnableSubagentTools(
   if (!lower) return false;
 
   const toolTriggerPatterns = [
-    /(?:przenie[śs]|przebuduj|przeorganizuj|prze[łl][óo][żz]|napraw|zmie[ńn]|dostosuj|zrefaktoryzuj|popraw|przer[óo]b|zaktualizuj|wdro[żz]).{0,100}(?:projekt|plik|modu[łl]|repozytori|backend|frontend|kod|aplikacj|system|klient|konfiguracj|czat)/i,
-    /^\/auto(?:\s|$)/i,
     /^\/root\b/,
     /^sudo\b/,
     /\b(package\.json|server\.ts|tsconfig|readme\.md|index\.html|vite\.config\.ts|vm-manifest\.json|shadow-si-state\.json|earth_module_manifest\.json|mitek_1_manifest\.json)\b/,

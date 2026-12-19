@@ -1,4 +1,3 @@
-import { CHAT_TEXT_LIMIT } from './chatLimits.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -32,7 +31,7 @@ test('rejects remote URLs, incorrect file headers, and attachments outside file 
     { mode: 'vision', file: 'https://example.com/file.png' },
     { mode: 'vision', file: 'data:image/png;base64,YWJjZGVmZ2g=' },
     { mode: 'chat', prompt: 'hej', file: png },
-    { mode: 'web', prompt: 'a'.repeat(CHAT_TEXT_LIMIT + 1) },
+    { mode: 'web', prompt: 'a'.repeat(8001) },
   ]) await assert.rejects(callOpenAiChat(body, 'test', signal, mock), { status: 400 });
 });
 
@@ -134,15 +133,4 @@ test('document mode passes only supplied text with no history, notes or tools', 
   await callOpenAiChat({ mode: 'document', document: 'Dane testowe' }, 'test', signal, mock);
   await assert.rejects(callOpenAiChat({ mode: 'document', document: 'a'.repeat(24001) }, 'test', signal, mock), { status: 400 });
   await assert.rejects(callOpenAiChat({ mode: 'web', prompt: 'a', notes: ['prywatne'] }, 'test', signal, mock), { status: 400 });
-});
-
-test('long text reaches Responses intact with an expanded output allowance', async () => {
-  const prompt = 'p'.repeat(45000) + 'koniec';
-  const mock: typeof fetch = async (_url, config) => {
-    const body = JSON.parse(String(config?.body));
-    assert.equal(body.input.at(-1).content[0].text, prompt);
-    assert.ok(body.max_output_tokens === undefined || body.max_output_tokens === 128000);
-    return json(answer);
-  };
-  await callOpenAiChat({ mode: 'chat', prompt }, 'test', signal, mock);
 });

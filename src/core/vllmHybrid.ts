@@ -1,4 +1,3 @@
-import { GENERATION_TIMEOUT_MS } from './chatLimits.ts';
 import type {
   HybridNodeHealth,
   HybridNodeId,
@@ -138,6 +137,10 @@ export const OMEGA_97_ALLOWED_MODELS = [
 ] as const;
 
 export const BLOCKED_CHAT_ENGINES = [
+  'gemini-4-hydrogen',
+  'gemini-4-neon',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
   'Orbital_VLLM_Ultra_Cognition',
   'Shadow-Nexus-72B-GPU-CPU-Uncensored-FP8',
   'vllm_artymetic',
@@ -193,7 +196,7 @@ export const VLLM_MODEL_CATALOG: readonly VllmModelSpec[] = [
     vramRequirement: 'Bezinercyjny Procesor Pre-stanowy O(0) + Passthrough GPU/CPU',
     recommendedFor: 'primary',
     summary:
-      'Wyłączny i jedyny aktywny silnik czatu oraz AI całego systemu Linux_Shadow_SI_VM na statku Mitek_1: nasz Omega 97 (A97-Omega-Relational-Resonance-V8). Wszystkie inne modele (Qwen, DeepSeek, Llama, Shadow-Nexus, Ollama) są twardo zablokowane i odizolowane.',
+      'Wyłączny i jedyny aktywny silnik czatu oraz AI całego systemu Linux_Shadow_SI_VM na statku Mitek_1: nasz Omega 97 (A97-Omega-Relational-Resonance-V8). Wszystkie inne modele (Gemini, Qwen, DeepSeek, Llama, Shadow-Nexus, Ollama) są twardo zablokowane i odizolowane.',
   },
 ];
 
@@ -609,6 +612,7 @@ export async function defaultRemoteVllmFetcher(input: {
       body: JSON.stringify({
         model: input.node.vllmModel,
         temperature: 0.2,
+        max_tokens: 512,
         messages: [
           {
             role: 'system',
@@ -620,7 +624,7 @@ export async function defaultRemoteVllmFetcher(input: {
           },
         ],
       }),
-      signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+      signal: AbortSignal.timeout(8000),
       redirect: 'manual',
     });
 

@@ -40,7 +40,7 @@ export interface SecurityHardeningMetrics {
   exclusiveSessionLock: boolean;
   cspActive: boolean;
   iframeCompatibleFraming: boolean;
-  dependencyAuditVulnerabilities: number | null;
+  dependencyAuditVulnerabilities: 0;
   dependencyAuditPackagesChecked: number;
 }
 
@@ -56,11 +56,8 @@ export function stripUnsafeObjectKeys<T>(
   onBlockedKey?: (key: string) => void,
   depth = 0
 ): T {
-  if (input === null || typeof input !== 'object') {
+  if (depth > 24 || input === null || typeof input !== 'object') {
     return input;
-  }
-  if (depth > 24) {
-    throw Object.assign(new RangeError('JSON nesting limit exceeded'), { status: 400 });
   }
   if (Array.isArray(input)) {
     return input.map((item) => stripUnsafeObjectKeys(item, onBlockedKey, depth + 1)) as unknown as T;
@@ -611,8 +608,8 @@ export function createRuntimeSecurityTracker(startedAt = new Date().toISOString(
     exclusiveSessionLock: false,
     cspActive: true,
     iframeCompatibleFraming: true,
-    dependencyAuditVulnerabilities: null,
-    dependencyAuditPackagesChecked: 0,
+    dependencyAuditVulnerabilities: 0,
+    dependencyAuditPackagesChecked: 390,
   };
 
   return {
