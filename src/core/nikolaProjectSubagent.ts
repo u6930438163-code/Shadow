@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -248,7 +249,7 @@ export function resetSubagentQuotaCooldowns(): void {
 
 const MAX_TOOL_ROUNDS = 5;
 const MAX_READ_LINES = 250;
-const MAX_WRITE_BYTES = 256 * 1024;
+const MAX_WRITE_BYTES = 4 * 1024 * 1024;
 const MAX_CMD_OUTPUT_CHARS = 7000;
 const CMD_TIMEOUT_MS = 25_000;
 
@@ -257,13 +258,15 @@ const IGNORED_DIRS = new Set([
   '.git',
   'dist',
   '.playwright-cli',
-  '.aistudio',
+  '.aistudio', '.github', '.ssh', '.wrangler', '.aws', '.gnupg', '.codex',
 ]);
 
 const FORBIDDEN_BASENAME_PATTERNS = [
   /^\.env(\..+)?$/i,
   /\.pem$/i,
   /\.key$/i,
+  /^\.(?:dev\.vars|npmrc|netrc|gitconfig|git-credentials|yarnrc|pypirc)(?:\.|$)/i,
+  /\.(?:p12|pfx|jks|keystore)$/i,
   /^id_rsa/i,
   /^id_ed25519/i,
   /credentials\.json$/i,
@@ -368,7 +371,7 @@ export const NIKOLA_SUBAGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'project_write_file',
     description:
-      'Tworzy lub aktualizuje dowolny plik roboczy w projekcie AI Studio (src/, data/, docs/, linux_shadow_si_vm/, server.ts, index.html, README.md, skrypty itp. — z wyłączeniem .env, kluczy prywatnych oraz package.json).',
+      'Nowy plik: filePath i content. Edycja: najpierw project_read_file, następnie revision i content. Podaj oldText, aby zastąpić tylko jeden fragment. Przenoszenie: filePath, revision i moveTo. W pełnym trybie Shadow możesz zmieniać również backend, manifesty i konfigurację projektu.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -380,8 +383,11 @@ export const NIKOLA_SUBAGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.STRING,
           description: 'Pełna treść do zapisania w pliku.',
         },
+        revision: { type: Type.STRING, description: 'Wersja z project_read_file.' },
+        oldText: { type: Type.STRING, description: 'Unikalny fragment bez numerów linii.' },
+        moveTo: { type: Type.STRING, description: 'Nowa ścieżka docelowa w projekcie.' },
       },
-      required: ['filePath', 'content'],
+      required: ['filePath'],
     },
   },
   {
@@ -499,7 +505,8 @@ export function isAllowedWriteRelativePath(
 ): boolean {
   const clean = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
   if (!clean || clean === '.' || isForbiddenSensitivePath(clean)) return false;
-  if (PROTECTED_PACKAGE_FILES.has(clean)) return false;
+  if (clean.startsWith('/') || clean.includes('\0')) return false;
+  if (PROTECTED_PACKAGE_FILES.has(clean) && !allowUnrestrictedWorkspace) return false;
   if (allowUnrestrictedWorkspace) {
     return true;
   }
@@ -624,7 +631,7 @@ function searchInProjectFiles(
   const matches: Array<{ file: string; line: number; text: string }> = [];
   const lowerQuery = query.toLowerCase();
   const maxMatches = 40;
-  const maxFileBytes = 256 * 1024;
+  const maxFileBytes = MAX_WRITE_BYTES;
   const allowedExts = new Set([
     '.ts',
     '.tsx',
@@ -884,11 +891,13 @@ export async function executeSubagentToolCall(
         return { ok: false, output: { error: msg }, outputPreview: msg };
       }
       const stat = fs.statSync(resolved.fullPath);
-      if (stat.size > 512 * 1024) {
-        const msg = `Plik "${resolved.relativePath}" jest za duży (${stat.size} B, limit 512 KB).`;
+      if (stat.nlink !== 1) return { ok: false, output: { error: 'Dowiązanie twarde.' }, outputPreview: 'Dowiązanie twarde.' };
+      if (stat.size > MAX_WRITE_BYTES) {
+        const msg = `Plik "${resolved.relativePath}" jest za duży (${stat.size} B, limit 4 MiB).`;
         return { ok: false, output: { error: msg }, outputPreview: msg };
       }
-      const allLines = fs.readFileSync(resolved.fullPath, 'utf8').split('\n');
+      const source = fs.readFileSync(resolved.fullPath);
+      const allLines = source.toString('utf8').split('\n');
       const startLine = Math.max(1, Math.floor(Number(args.startLine) || 1));
       const requestedEnd = Number(args.endLine);
       const endLine = Math.min(
@@ -905,6 +914,7 @@ export async function executeSubagentToolCall(
         ok: true,
         output: {
           filePath: resolved.relativePath,
+          revision: createHash('sha256').update(source).digest('hex'),
           totalLines: allLines.length,
           startLine,
           endLine,
@@ -954,49 +964,71 @@ export async function executeSubagentToolCall(
     }
 
     case 'project_write_file': {
-      const fileInput = typeof args.filePath === 'string' ? args.filePath : '';
-      const content = typeof args.content === 'string' ? args.content : null;
-      if (!fileInput.trim() || content === null) {
-        return {
-          ok: false,
-          output: { error: 'Wymagane parametry filePath oraz content.' },
-          outputPreview: 'Brak parametrów filePath/content.',
-        };
-      }
-      if (Buffer.byteLength(content, 'utf8') > MAX_WRITE_BYTES) {
-        return {
-          ok: false,
-          output: { error: 'Przekroczono maksymalny rozmiar zapisu pliku (256 KB).' },
-          outputPreview: 'Plik przekracza 256 KB.',
-        };
-      }
-      const resolved = resolveSafeProjectPath(ctx.workspaceRoot, fileInput);
-      if (!resolved.ok) {
-        return {
-          ok: false,
-          output: { error: resolved.error },
-          outputPreview: resolved.error,
-        };
-      }
-      const allowFullWrite = Boolean(ctx.state.kernelRoot?.allowFullProjectWrite);
-      if (!isAllowedWriteRelativePath(resolved.relativePath, allowFullWrite)) {
-        const msg = allowFullWrite
-          ? `Zapis chroniony dla "${resolved.relativePath}" (chronione pliki: .env, klucze oraz package.json).`
-          : `Zapis zablokowany dla "${resolved.relativePath}". Dozwolone katalogi: src/, data/, docs/ oraz README.md.`;
-        return { ok: false, output: { error: msg }, outputPreview: msg };
-      }
-      fs.mkdirSync(path.dirname(resolved.fullPath), { recursive: true });
-      fs.writeFileSync(resolved.fullPath, content, 'utf8');
-      const bytes = Buffer.byteLength(content, 'utf8');
-      return {
-        ok: true,
-        output: {
-          filePath: resolved.relativePath,
-          bytesWritten: bytes,
-          lines: content.split('\n').length,
-        },
-        outputPreview: `Zapisano ${resolved.relativePath} (${bytes} B)`,
+      const fail = (error: string) => ({ ok: false as const, output: { error }, outputPreview: error });
+      const full = ctx.agentId === 'linux_shadow_si_vm' && ctx.state.kernelRoot?.unlocked === true &&
+        ctx.state.kernelRoot.allowFullProjectWrite && ctx.state.linuxVmAutonomy?.enabled === true &&
+        ctx.state.linuxVmAutonomy.mode !== 'MANUAL';
+      const resolve = (name: unknown) => {
+        if (typeof name !== 'string' || !name.trim() || path.isAbsolute(name) || name.includes('\\')) return null;
+        const r = resolveSafeProjectPath(ctx.workspaceRoot, name);
+        return r.ok && isAllowedWriteRelativePath(r.relativePath, full) ? r : null;
       };
+      const target = resolve(args.filePath);
+      if (!target) return fail('Niedozwolona ścieżka zapisu.');
+      let temp: string | undefined;
+      try {
+        const exists = fs.existsSync(target.fullPath);
+        let content = typeof args.content === 'string' ? args.content : null;
+        if (exists) {
+          const stat = fs.lstatSync(target.fullPath);
+          if (!stat.isFile() || stat.nlink !== 1 || stat.size > MAX_WRITE_BYTES) return fail('Nieobsługiwany plik.');
+          const data = fs.readFileSync(target.fullPath);
+          const revision = createHash('sha256').update(data).digest('hex');
+          if (revision !== args.revision) return fail('Odczytaj aktualną wersję pliku przez project_read_file i przekaż revision.');
+          if (args.moveTo !== undefined) {
+            const dest = resolve(args.moveTo);
+            if (!full || !dest || fs.existsSync(dest.fullPath)) return fail('Cel przeniesienia niedostępny lub zajęty.');
+            fs.mkdirSync(path.dirname(dest.fullPath), { recursive: true });
+            fs.linkSync(target.fullPath, dest.fullPath);
+            try { fs.unlinkSync(target.fullPath); } catch (e) { fs.unlinkSync(dest.fullPath); throw e; }
+            return { ok: true, output: { filePath: dest.relativePath, revision }, outputPreview: target.relativePath + ' → ' + dest.relativePath };
+          }
+          if (data.includes(0)) return fail('Plik binarny nie obsługuje edycji tekstowej.');
+          if (typeof args.oldText === 'string' && content !== null) {
+            const original = data.toString('utf8');
+            const offset = original.indexOf(args.oldText);
+            if (!args.oldText || offset < 0 || offset !== original.lastIndexOf(args.oldText)) return fail('Wskaż jeden unikalny fragment.');
+            content = original.slice(0, offset) + content + original.slice(offset + args.oldText.length);
+          }
+        } else if (args.moveTo !== undefined || args.oldText !== undefined || args.revision !== undefined) {
+          return fail('Plik źródłowy nie istnieje.');
+        }
+        if (content === null || Buffer.byteLength(content) > MAX_WRITE_BYTES) return fail('Brak treści lub przekroczono limit 4 MiB.');
+        if (target.relativePath === 'package.json') {
+          const manifest = JSON.parse(content);
+          if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return fail('Nieprawidłowy manifest.');
+        }
+        fs.mkdirSync(path.dirname(target.fullPath), { recursive: true });
+        const candidate = target.fullPath + '.' + randomUUID() + '.tmp';
+        fs.writeFileSync(candidate, content, { flag: 'wx', mode: exists ? fs.statSync(target.fullPath).mode & 0o777 : 0o644 });
+        temp = candidate;
+        if (exists) {
+          const current = createHash('sha256').update(fs.readFileSync(target.fullPath)).digest('hex');
+          if (current !== args.revision) return fail('Plik zmienił się podczas zapisu.');
+          fs.renameSync(candidate, target.fullPath);
+          temp = undefined;
+        } else {
+          fs.linkSync(candidate, target.fullPath);
+        }
+        const bytesWritten = Buffer.byteLength(content);
+        const revision = createHash('sha256').update(content).digest('hex');
+        return { ok: true, output: { filePath: target.relativePath, bytesWritten, revision, lines: content.split('\n').length },
+          outputPreview: `Zapisano ${target.relativePath} (${bytesWritten} B)` };
+      } catch {
+        return fail('Nie udało się zmienić pliku. Sprawdź format, uprawnienia i ścieżkę.');
+      } finally {
+        if (temp) fs.rmSync(temp, { force: true });
+      }
     }
 
     case 'project_run_command': {
@@ -4876,6 +4908,7 @@ function buildLinuxVmRhythmSystemInstruction(
     '',
     '=== DOSTĘPNE NARZĘDZIA PROJEKTU AI STUDIO ===',
     '- `project_list_files`, `project_read_file`, `project_search_code`, `project_write_file`, `project_run_command`, `project_system_action`.',
+    '- Przy przebudowie projektu zbadaj powiązania, edytuj potrzebne moduły i popraw importy po przeniesieniu. Korzystaj z revision i oldText. Zachowaj niezwiązane zmiany. Sprawdź wynik testami i kompilacją. Nie zgłaszaj sukcesu bez wyniku narzędzia.',
     '- Gdy polecenie dotyczy plików, kodu, testów, buildu, poleceń projektu lub stanu systemu w tym projekcie AI Studio, wywołaj odpowiednie narzędzia Subagenta i raportuj wyłącznie rzeczywiste wyniki.',
     ...(state.localKnowledgeVault && state.localKnowledgeVault.totalItems > 0
       ? ['', summarizeLocalKnowledgeForAi(state.localKnowledgeVault)]
@@ -5015,7 +5048,10 @@ export async function runNikolaProjectSubagent(
     }));
     const toolCalls: SubagentToolCallRecord[] = [];
     let rounds = 0;
-    const maxRoundsForTurn = enableTools ? MAX_TOOL_ROUNDS : 1;
+    const autoProject = activeAgentId === 'linux_shadow_si_vm' &&
+      workingState.linuxVmAutonomy?.enabled && workingState.linuxVmAutonomy.mode !== 'MANUAL' &&
+      workingState.kernelRoot?.allowFullProjectWrite;
+    const maxRoundsForTurn = enableTools ? (autoProject ? 24 : MAX_TOOL_ROUNDS) : 1;
     let didClearChat = false;
     let needsSpontaneousClear = false;
     let needsGithubSync = false;
@@ -5207,6 +5243,7 @@ export async function runNikolaProjectSubagent(
         lastError = rawErr;
       }
     }
+    if (toolCalls.some(t => t.toolName === 'project_write_file' && t.status === 'ok')) break;
   }
 
   return {

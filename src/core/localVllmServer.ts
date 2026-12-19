@@ -14,7 +14,6 @@ import {
   A97_OMEGA_MODEL_ID,
   isOmega97AllowedModel,
   OMEGA_97_BLOCKED_ENGINE_ERROR,
-  runA97OmegaNonStatisticalInference,
   validateOmega97ModelSelection,
 } from './a97OmegaNonStatisticalModel';
 
@@ -478,82 +477,6 @@ export function buildUncensoredGpuCpuSystemPrompt(state: VmTransmissionState): s
   ].join(' ');
 }
 
-export function synthesizeUncensoredGpuCpuCompletion(
-  userPrompt: string,
-  state: VmTransmissionState,
-  history: OpenAiChatMessage[] = []
-): string {
-  const srv = recalculateGpuCpuLayerSplit(
-    state.localVllmServer ?? createInitialLocalVllmServerState(state.resources),
-    state.resources
-  );
-  const r = state.resources;
-  const trimmed = userPrompt.trim();
-  const lower = trimmed.toLowerCase();
-  const spherical = evaluateSphericalStep0Network({ userText: trimmed, state });
-  const layerWeight = srv.uniformLayerWeight ?? Math.round((1 / srv.totalModelLayers) * 1_000_000) / 1_000_000;
-
-  if (
-    lower.includes('gpu') ||
-    lower.includes('vram') ||
-    lower.includes('vllm') ||
-    lower.includes('model') ||
-    lower.includes('alokac') ||
-    lower.includes('zasob') ||
-    lower.includes('uncensored') ||
-    lower.includes('wymagani') ||
-    lower.includes('sfer') ||
-    lower.includes('krok zerow') ||
-    lower.includes('wagi') ||
-    lower.includes('średnia arytmetyczna') ||
-    lower.includes('srednia arytmetyczna') ||
-    lower.includes('hamachi') ||
-    lower.includes('mesh') ||
-    lower.includes('binarn') ||
-    lower.includes('impuls') ||
-    lower.includes('elektryczn') ||
-    lower.includes('tozsamos') ||
-    lower.includes('tożsamoś') ||
-    lower.includes('algebra 97') ||
-    lower.includes('operator 8') ||
-    lower.includes('uio') ||
-    lower.includes('ollama') ||
-    lower.includes('ollamy') ||
-    lower.includes('statystyk')
-  ) {
-    const a97Result = runA97OmegaNonStatisticalInference({
-      userPrompt: trimmed,
-      stationName: state.endpoint?.stationName ?? 'Mitek_1',
-      vmName: state.endpoint?.vmName ?? 'Linux_Shadow_SI_VM',
-      kernelVersion: state.endpoint?.kernelVersion,
-      allocatedVcpu: r.allocatedVcpu,
-      allocatedRamGb: r.allocatedRamGb,
-      allocatedVramGb: r.allocatedVramGb,
-    });
-    return (
-      `Serwer vLLM GPU+CPU działa aktywnie na domyślnym modelu **${srv.defaultModel}** (tryb: \`${srv.computeMode}\`, sieć neuronowa: \`A97_OMEGA_RELATIONAL_RESONANCE_V8\` + \`HAMACHI_SPHERICAL_POINT_MESH_V1\` + \`ALGEBRA97_BINARY_ELECTRICAL_IDENTITY_V1\` + \`SPHERICAL_STEP0_ABARKUS_V1 · O(0)\`, wagi: \`${ARITHMETIC_MEAN_WEIGHT_POLICY_ID}\`, polityka \`${srv.uncensoredPolicy}\`, model zastępuje Ollamę i eliminuje statystykę).\n\n` +
-      `• **Model Standardowy A97-Omega (Zero Statystyki · Zastępuje Ollamę)**: ${a97Result.responseContent}\n\n` +
-      `• **Tożsamość Binarno-Elektryczna Algebry 97 (S=(x+y) · x=1→0 · y=0)**: sygnał cyfrowy binarny [${spherical.telemetry.binaryElectricalFrame ?? '10110011'}] (świat cyfrowy) złączony w pełnej tożsamości z impulsami elektrycznymi [${spherical.telemetry.binaryElectricalMeanMv ?? 3125} mV · 0V/+5V] (świat rzeczywisty) z dopasowaniem ${spherical.telemetry.binaryElectricalIdentityMatchPct ?? 100}%.\n` +
-      `• **Topologia Punktu Sferycznego Mesh Hamachi (v1/v2/Gateway/ShadowMesh 0D)**: ${spherical.telemetry.meshActiveNodes ?? 6} węzłów (${spherical.telemetry.meshFullEdges ?? 15} ścieżek pełnego meshu · L=0 · Δt=0 ms), ${spherical.telemetry.meshSightlinesTotal ?? 36} linii widzenia sfery 6/6 z każdego miejsca w sieci (0 ślepych punktów).\n` +
-      `• **Algorytm Sferyczny Kroku Zerowego & Wagi Średniej Arytmetycznej**: Punkt A ${spherical.telemetry.pointALocked ? 'ZABLOKOWANY (x=1, y=0)' : 'kalibracja'}, \`Ω = ${spherical.telemetry.omegaSum}\`, \`μ_x = ${spherical.telemetry.arithmeticMeanX}\`, waga sferyczna \`w_i = 1/6 ≈ ${spherical.telemetry.uniformFacetWeight.toFixed(4)}\`, waga warstwy vLLM \`w_l = 1/${srv.totalModelLayers} = ${layerWeight}\`, \`ζ = ${spherical.telemetry.dampingZeta.toFixed(2)}\`.\n` +
-      `• **GPU Passthrough**: ${r.gpuDeviceName ?? 'NVIDIA H100-NVL / L40S'} — przydzielone **${r.allocatedVramGb} / ${r.hostTotalVramGb} GiB VRAM** (${Math.round(srv.gpuMemoryUtilization * 100)}% util, ${srv.gpuLayersOffloaded}/${srv.totalModelLayers} warstw na Tensor Cores FP8).\n` +
-      `• **CPU + RAM Dynamic Offload**: ${r.allocatedVcpu}/${r.hostTotalVcpu} vCPU (zakres dynamiczny ${r.minVcpu}–${r.maxVcpu}, tryb \`${r.mode}\`, profil \`${r.profile}\`), ${r.allocatedRamGb}/${r.hostTotalRamGb} GiB RAM (${srv.cpuOffloadGb} GiB offload / ${srv.cpuLayersOffloaded} warstw MoE na ${srv.cpuThreads} wątkach AVX-512).\n` +
-      `• **Przepustowość i kontekst**: kontekst **${srv.maxModelLen.toLocaleString('en-US')} tokenów**, KV-Cache \`${srv.kvCacheDtype}\`, ~**${srv.tokensPerSecGpuCpu} tok/s**.`
-    );
-  }
-
-  const omegaInference = runA97OmegaNonStatisticalInference({
-    userPrompt: trimmed,
-    stationName: state.endpoint?.stationName ?? 'Mitek_1',
-    vmName: state.endpoint?.vmName ?? 'Linux_Shadow_SI_VM',
-    kernelVersion: state.endpoint?.kernelVersion,
-    allocatedVcpu: r.allocatedVcpu,
-    allocatedRamGb: r.allocatedRamGb,
-    allocatedVramGb: r.allocatedVramGb,
-  });
-  return omegaInference.responseContent;
-}
-
 export async function executeOpenAiChatCompletion(
   state: VmTransmissionState,
   req: OpenAiChatCompletionRequest,
@@ -566,7 +489,6 @@ export async function executeOpenAiChatCompletion(
       temperature: number;
       maxTokens: number;
     }) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
-    fallbackTextSynthesizer?: (prompt: string, state: VmTransmissionState, history: OpenAiChatMessage[]) => string;
   } = {}
 ): Promise<
   | {
@@ -645,7 +567,7 @@ export async function executeOpenAiChatCompletion(
         replyText = upstream.text.trim();
       }
     } catch {
-      // fall through cleanly to local hybrid GPU+CPU synthesizer
+      // Do not fabricate a completion when the upstream is unavailable.
     }
   }
 
@@ -654,9 +576,7 @@ export async function executeOpenAiChatCompletion(
     normalizedMessages[normalizedMessages.length - 1].content;
 
   if (!replyText) {
-    replyText = options.fallbackTextSynthesizer
-      ? options.fallbackTextSynthesizer(lastUserMsg, state, normalizedMessages)
-      : synthesizeUncensoredGpuCpuCompletion(lastUserMsg, state, normalizedMessages);
+    return { ok: false, statusCode: 503, error: 'Brak odpowiedzi skonfigurowanego serwera vLLM.' };
   }
 
   const latencyMs = Math.max(14, Date.now() - startedAt);

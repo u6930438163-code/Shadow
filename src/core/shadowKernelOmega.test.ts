@@ -144,7 +144,7 @@ test('Layer 4 HOST_LINUX_SHELL executes real Linux commands and blocks catastrop
   assert.equal(blockedRes.report.status, 'REJECTED');
 });
 
-test('Layer 5 A97_OMEGA_SEMANTIC_EXEC and Layer 6 UNIVERSAL_SYNTHESIS guarantee zero dead-end commands', async () => {
+test('model advice and missing commands never count as successful execution', async () => {
   const state = createInitialVmState('2026-12-10T10:00:00.000Z');
 
   const semRes = await executeUniversalShadowKernelCommand(
@@ -158,7 +158,8 @@ test('Layer 5 A97_OMEGA_SEMANTIC_EXEC and Layer 6 UNIVERSAL_SYNTHESIS guarantee 
       }),
     }
   );
-  assert.equal(semRes.ok, true);
+  assert.equal(semRes.ok, false);
+  assert.equal(semRes.report.processed, false);
   assert.equal(semRes.layer, 'A97_OMEGA_SEMANTIC_EXEC');
   assert.ok(semRes.lines.some((l) => l.text.includes('Zsynchronizuj macierz O(0)')));
 
@@ -169,9 +170,9 @@ test('Layer 5 A97_OMEGA_SEMANTIC_EXEC and Layer 6 UNIVERSAL_SYNTHESIS guarantee 
       semanticResolver: async () => ({ ok: false, error: 'offline' }),
     }
   );
-  assert.equal(fallbackRes.ok, true);
-  assert.equal(fallbackRes.exitCode, 0);
-  assert.equal(fallbackRes.layer, 'UNIVERSAL_SYNTHESIS');
+  assert.equal(fallbackRes.ok, false);
+  assert.equal(fallbackRes.exitCode, 127);
+  assert.equal(fallbackRes.layer, 'HOST_LINUX_SHELL');
 });
 
 test('recordUniversalKernelExecutionInState updates counters/history and writeShadowKernelOmegaManifest writes JSON', async () => {
@@ -285,15 +286,16 @@ test('chat /root mode displays full detailed report for natural-language request
   );
   assert.ok(shellRes.replyMessage.content.includes('```text'));
 
-  // 3. Offline deterministic fallback still produces a complete detailed orbital_station report
+  // Offline must not invent telemetry.
   const offlineRes = await executeUniversalShadowKernelCommand(
     'Pokaż proszę raport szczegółowy ze stacji orbital_station',
     unlockedState,
     { semanticResolver: async () => ({ ok: false, error: 'offline' }) }
   );
   const offlineJoined = offlineRes.lines.map((l) => l.text).join('\n');
-  assert.ok(offlineJoined.includes('orbital_station'));
-  assert.ok(offlineJoined.includes('Double VPN'));
-  assert.ok(offlineJoined.includes('QVAULT-2.0'));
+  assert.equal(offlineRes.ok, false);
+  assert.equal(offlineRes.report.processed, false);
+  assert.equal(offlineRes.exitCode, 69);
+  assert.doesNotMatch(offlineJoined, /Double VPN|QVAULT|UNIVERSAL_SYNTHESIS/);
 });
 

@@ -3046,6 +3046,89 @@ export async function processNikolaChatMessage(
       : 'Operator';
 
   const rootInfo = extractRootCommandFromChat(rawText, Boolean(payload.runAsRoot));
+  // Both production transports use this path. Never synthesize a reply or infer
+  // a successful execution from text, even when the provider is unavailable.
+  if (options.soleShadowOnly) {
+    const userMessage: NikolaChatMessage = {
+      id: nextChatId('live-user'), role: 'user', senderName: operatorName,
+      avatarKey: 'avatar_operator', ts: nowIso, content: rawText, attachments, widgets: [],
+    };
+    const replyMessage: NikolaChatMessage = {
+      id: nextChatId('live-shadow'), role: 'nikola', aiIdentity: 'linux_shadow_si_vm',
+      senderName: 'Shadow', avatarKey: 'avatar_shadow', ts: nowIso,
+      content: '', attachments: [], widgets: [],
+    };
+    let next = state;
+    let flags: { didClearChat?: boolean; needsSpontaneousClear?: boolean; needsGithubSync?: boolean } = {};
+    const command = rootInfo.rootCommand;
+    const explicitCli = command && /^(?:git (?:status|diff|log)|npm (?:test|run (?:lint|build|check))|ls|cat|head|tail|grep|rg|wc|stat|du|df|uname|which|node -v|python3 --version)(?:\s|$)/.test(command);
+    if (command && (rootInfo.rootKind === 'cli' || explicitCli)) {
+      const kernel = state.kernelRoot;
+      if (!kernel?.unlocked || !kernel.allowArbitraryShell || !options.kernelExecutor) {
+        return { ok: false, error: 'Terminal /root jest niedostępny lub zablokowany.' };
+      }
+      const check = evaluateCommandFeasibilityAndSafety(command);
+      if (!check.allowed) return { ok: false, error: check.reason || 'Polecenie odrzucone.' };
+      const result = await options.kernelExecutor(command, state);
+      const lines = result.lines;
+      replyMessage.senderName = 'Shadow · Terminal';
+      replyMessage.content = lines.map(line => line.text).join('\n').trim() || 'exit ' + result.exitCode;
+      replyMessage.widgets.push({
+        id: nextChatId('terminal'), kind: 'terminal', title: 'Terminal · exit ' + result.exitCode,
+        prompt: kernel.cwd + ' #', command, executedAs: 'root', mcpTool: 'kernel.root.exec',
+        exitCode: result.exitCode, lines,
+      });
+      next = {
+        ...state,
+        kernelRoot: { ...kernel, cwd: result.cwd, kernelRelease: result.kernelRelease,
+          executedCount: kernel.executedCount + 1, lastCommand: command, lastExitCode: result.exitCode },
+        consoleLines: [...state.consoleLines,
+          { id: nextChatId('con'), ts: nowIso, stream: 'input' as const, text: command },
+          ...lines.map(line => ({ ...line, id: nextChatId('con'), ts: nowIso }))].slice(-160),
+      };
+    } else {
+      if (!options.llmGenerator || state.localLockdown?.active) {
+        return { ok: false, error: 'Model jest niedostępny lub aktywna jest blokada połączeń.' };
+      }
+      const prompt = command || effectiveText;
+      if (command) {
+        const check = evaluateCommandFeasibilityAndSafety(command);
+        if (!check.allowed) return { ok: false, error: check.reason || 'Polecenie odrzucone.' };
+      }
+      const useTools = shouldEnableSubagentTools(prompt, null, Boolean(payload.forceTools),
+        'linux_shadow_si_vm', attachments.length > 0);
+      const answer = await generateLlmReplySafely(options.llmGenerator, {
+        node: state.vllmHybrid.primary, isFallback: false, userText: prompt,
+        rootCommand: command, rootOutput: [], attachments, history: state.chatMessages,
+        mcpTool: useTools ? 'subagent.linux_vm.project_command' : 'chat',
+        state, agentId: 'linux_shadow_si_vm', forceTools: useTools,
+      });
+      if (!answer.ok || !answer.text.trim()) {
+        const error = !answer.ok ? answer.error : '';
+        if (error === 'AUTO_NO_TOOLS') return { ok: false, error: 'Model nie wywołał narzędzi projektu. Brak potwierdzenia zmian.' };
+        return { ok: false, error: /brak.*klucza/i.test(error) ? 'Brak klucza API modelu na serwerze.'
+          : /429|quota|resource_exhausted/i.test(error) ? 'Wyczerpano limit dostawcy modelu.'
+          : 'Model nie zwrócił odpowiedzi. Sprawdź połączenie z dostawcą.' };
+      }
+      replyMessage.content = answer.text.trim();
+      replyMessage.subagentMeta = answer.subagentMeta;
+      if (command && !answer.subagentMeta?.toolCalls.length) {
+        replyMessage.senderName = 'Shadow · odpowiedź AI bez wykonania';
+      }
+      replyMessage.vllmMeta = {
+        nodeId: 'orbital_station', nodeLabel: 'Shadow', model: answer.modelUsed || BUILT_IN_CHAT_MODEL,
+        mcpTool: useTools ? 'subagent.linux_vm.project_command' : 'chat',
+        latencyMs: answer.latencyMs, usedFallback: false, executionMode: 'hybrid-bridge',
+      };
+      next = answer.updatedState ?? state;
+      flags = { didClearChat: answer.didClearChat, needsSpontaneousClear: answer.needsSpontaneousClear,
+        needsGithubSync: answer.needsGithubSync };
+    }
+    const chatMessages = flags.didClearChat ? [replyMessage] : [...next.chatMessages, userMessage, replyMessage].slice(-80);
+    return { ok: true, state: { ...next, chatMessages }, userMessage, replyMessage,
+      routedNodeId: 'orbital_station', usedFallback: false, ...flags };
+  }
+
   const mcpTool = selectNikolaMcpTool(effectiveText, attachments, rootInfo);
 
   const forceSubagentTools = Boolean(payload.forceTools) || /^\/subagent\b/i.test(rawText);
@@ -4946,7 +5029,7 @@ export function isInternetFullSystemUpdateDirective(text: string): boolean {
 }
 
 function isRootOrSystemUpdateUserMessage(msg: NikolaChatMessage): boolean {
-  if (msg.role !== 'user') return false;
+  if (msg.role !== 'user' || msg.id.startsWith('live-user-')) return false;
   const content = (msg.content || '').trim();
   if (!content) return false;
   if (/^\/root\s+/i.test(content)) return true;
@@ -5263,12 +5346,14 @@ export async function reprocessPendingRootMessages(
   const repairedChatMessages: NikolaChatMessage[] = [...working.chatMessages];
   for (let idx = 0; idx < repairedChatMessages.length; idx += 1) {
     const msg = repairedChatMessages[idx];
+    if (msg.id.startsWith('live-')) continue;
     if (isRootOrSystemUpdateUserMessage(msg)) {
       const cmd = msg.content.trim().replace(/^\/root\s+/i, '').trim();
       const execInfo = executionByCommandKey.get(cmd.toLowerCase());
       if (!execInfo) continue;
 
       const nextMsg = repairedChatMessages[idx + 1];
+      if (nextMsg?.id.startsWith('live-')) continue;
       if (nextMsg && nextMsg.role === 'nikola') {
         const existingTerm = nextMsg.widgets?.find((w) => w.kind === 'terminal');
         const updatedTermWidget: ChatRichWidget = {

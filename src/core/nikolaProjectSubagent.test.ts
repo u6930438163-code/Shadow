@@ -1431,3 +1431,30 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
 });
 
 
+
+it('Shadow edits large backend files by revision and moves without overwriting', async () => {
+  const ws = makeTempWorkspace();
+  const state = createInitialVmState();
+  const ctx = { workspaceRoot: ws, state, agentId: 'linux_shadow_si_vm' as const,
+    getVllmEnv: () => ({}), getHyperspaceMcpEnv: () => ({}), getLucyMcpEnv: () => ({}) };
+  const write = (args: Record<string, unknown>) => executeSubagentToolCall('project_write_file', args, ctx);
+  try {
+    const filePath = 'server.ts';
+    const original = 'x'.repeat(600000) + 'hello';
+    fs.writeFileSync(path.join(ws, filePath), original);
+    const read = await executeSubagentToolCall('project_read_file', { filePath }, ctx);
+    assert.ok(read.ok);
+    const revision = read.output.revision;
+    const edited = await write({ filePath, revision, oldText: 'hello', content: 'changed' });
+    assert.ok(edited.ok, edited.outputPreview);
+    assert.equal((await write({ filePath, revision, content: 'stale' })).ok, false);
+    for (const moveTo of ['.env', '.git/config', '.dev.vars', '.github/workflows/test.yml', '../outside', 'package.json']) {
+      assert.equal((await write({ filePath, revision: edited.output.revision, moveTo })).ok, false);
+    }
+    const moveTo = 'worker/api.ts';
+    assert.ok((await write({ filePath, revision: edited.output.revision, moveTo })).ok);
+    assert.equal(fs.existsSync(path.join(ws, filePath)), false);
+    assert.equal(fs.readFileSync(path.join(ws, moveTo), 'utf8'), original.replace('hello', 'changed'));
+    assert.equal((await write({ filePath: 'package.json', content: '{}' })).ok, false);
+  } finally { fs.rmSync(ws, { recursive: true, force: true }); }
+});

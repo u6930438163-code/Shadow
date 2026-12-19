@@ -205,6 +205,15 @@ test('Cloudflare Edge executes global sync, /root commands, chat commands, Earth
   );
   assert.equal(staleRes.status, 403);
 
+  for (const [text, status] of [['Cześć', 503], ['/root nieistniejaca_komenda', 422]] as const) {
+    const unavailable = await handleCloudflareApiRequest(
+      new Request('https://shadow-lambda-os.pages.dev/api/chat/send', {
+        method: 'POST', headers: rotatedHeaders, body: JSON.stringify({ text }),
+      }), env);
+    assert.equal(unavailable.status, status);
+    assert.equal((await unavailable.json() as { ok: boolean }).ok, false);
+  }
+
   // 4. Chat /root command executes immediately and returns full synchronized state
   const chatRes = await handleCloudflareApiRequest(
     new Request('https://shadow-lambda-os.pages.dev/api/chat/send', {

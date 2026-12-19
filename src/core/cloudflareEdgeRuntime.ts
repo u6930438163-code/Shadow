@@ -862,8 +862,8 @@ export async function handleCloudflareApiRequest(
       summary = `Shadow-λ OS Edge (${nextLambda.earthSphereHost.hostFqdn}) · kernel=${nextLambda.kernel.kernelRelease} · mode=${state.kernelRoot?.mode ?? 'UNRESTRICTED_KERNEL_ROOT'} · runtime=${env.CF_PAGES === '1' ? 'cloudflare-pages' : 'cloudflare-workers'}`;
       texts.push(summary);
     } else {
-      summary = `Wykonano natychmiastowo polecenie /root "${cleaned}" na ${nextLambda.earthSphereHost.hostFqdn} (exit 0).`;
-      texts.push(`[KERNEL /root · INSTANT] ${summary}`);
+      return { ok: false, command: cleaned, outputLines: [],
+        summary: 'To polecenie wymaga terminala Linux. Cloudflare Edge nie uruchomił go.' };
     }
 
     const outputLines = texts.map((text, idx) => ({
@@ -934,6 +934,7 @@ export async function handleCloudflareApiRequest(
       return edgeJson({ ok: false, error: 'Polecenie /root musi zawierać od 1 do 2000 znaków.' }, 400);
     }
     const r = await runEdgeRootCommand(cmd);
+    if (!r.ok) return edgeJson({ ok: false, error: r.summary }, 422);
     return edgeJson({
       ok: r.ok,
       result: {
@@ -1038,6 +1039,7 @@ export async function handleCloudflareApiRequest(
     let replacementSession: CloudflareSessionPayload | undefined;
     if (isRootOrDirectCmd) {
       const rootRes = await runEdgeRootCommand(text);
+      if (!rootRes.ok) return edgeJson({ ok: false, error: rootRes.summary }, 422);
       rootSummary = rootRes.summary;
       replacementSession = rootRes.replacementSession;
     }
@@ -1061,11 +1063,8 @@ export async function handleCloudflareApiRequest(
           `Jesteś Shadow (Shadow-λ OS) działający na hoście ${lambdaOs.earthSphereHost.hostFqdn} (${lambdaOs.earthSphereHost.singularityPoint}) w środowisku Cloudflare Workers & Pages Edge. Odpowiadaj po polsku, konkretnie i zwięźle.`
         );
 
-    const aiText =
-      rootSummary
-        ? `**✓ [Natychmiastowe wykonanie /root · Shadow-λ OS Edge]**\n${rootSummary}`
-        : geminiReply ||
-          `[Shadow-λ OS · Cloudflare Edge 0D] Odebrano polecenie na hoście ${lambdaOs.earthSphereHost.hostFqdn} (obwód ${lambdaOs.earthSphereHost.phantomCircuitId}, tryb ${lambdaOs.earthSphereHost.stealthMode}). Ustaw sekret GEMINI_API_KEY w Cloudflare Secrets dla pełnych odpowiedzi generatywnych.`;
+    const aiText = rootSummary || geminiReply;
+    if (!aiText) return edgeJson({ ok: false, error: 'Brak odpowiedzi modelu na Cloudflare Edge.' }, 503);
 
     const aiNowIso = new Date().toISOString();
     const aiMsg = {
@@ -1207,9 +1206,8 @@ export async function handleCloudflareApiRequest(
         command,
         'Jesteś Subagentem Shadow na Cloudflare Workers & Pages dla systemu Shadow-λ OS. Odpowiedz krótko po polsku.'
       );
-      output =
-        aiReply ||
-        `[Subagent Shadow · Cloudflare Edge] Wykonano polecenie "${command}" na hoście ${lambdaOs.earthSphereHost.hostFqdn} (tryb ${lambdaOs.earthSphereHost.stealthMode}).`;
+      if (!aiReply) return edgeJson({ ok: false, error: 'Brak odpowiedzi modelu na Cloudflare Edge.' }, 503);
+      output = aiReply;
     }
 
     if (nextLambda !== lambdaOs) {

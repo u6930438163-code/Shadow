@@ -940,56 +940,6 @@ function tryExecuteRing0Syscall(
   return { matched: false, ok: false, exitCode: 0, lines: [], summary: '' };
 }
 
-function buildDeterministicUniversalSynthesis(
-  command: string,
-  state: VmTransmissionState,
-  cwd: string,
-  hostSummary: string
-): Array<{ stream: ConsoleStreamKind; text: string }> {
-  const r = state.resources;
-  const m = state.metrics;
-  const primary = state.vllmHybrid?.primary;
-  const fallback = state.vllmHybrid?.fallback;
-  const vpn = state.doubleVpn;
-  const raid = state.raidMirror;
-  const vault = state.cryptoVault;
-  const abarkus = state.mitek1Abarkus;
-  const fleetAssets = state.fleet?.assets ?? [];
-  const lower = command.toLowerCase();
-  const focusOrbital = /orbital|stacj|węzł|wezl|vllm|ssh|mcp/.test(lower);
-  const focusFleet = /flot|statek|statk|jednostk|sol|mateusz|lucy|mitek/.test(lower);
-
-  const vllmLatencyMs = state.vllmHybrid?.telemetry?.lastLatencyMs ?? (vpn.hop1.latencyMs + vpn.hop2.latencyMs);
-
-  const reportLines: string[] = [
-    `### ${focusOrbital ? 'Raport szczegółowy stacji `orbital_station` i węzła `Mitek_1`' : `Wynik wykonania polecenia \`/root ${command}\``}`,
-    '',
-    `- **Węzeł główny & stacja:** \`${primary?.label ?? 'orbital_station'}\` (${primary?.health ?? 'ONLINE'}) · statek \`${state.endpoint.stationName}\` · VM \`${state.endpoint.vmName}\` · rewizja **#${state.syncRevision}**`,
-    `- **Mostek SSH + MCP / Silnik AI:** \`${primary?.sshTarget ?? 'shadow@orbital_station'}\` · \`${primary?.mcpEndpoint ?? 'mcp://orbital_station:8000'}\` · model \`${primary?.vllmModel ?? BUILT_IN_CHAT_MODEL}\` · latencja **${vllmLatencyMs} ms** · zapasowy \`${fallback?.label ?? 'Lucy_01'}\` (${fallback?.health ?? 'ONLINE'})`,
-    `- **Zasoby obliczeniowe i host:** ${r.allocatedVcpu}/${r.hostTotalVcpu} vCPU · ${r.allocatedRamGb}/${r.hostTotalRamGb} GiB RAM · GPU \`${r.gpuDeviceName ?? 'VFIO GPU'}\` (**${r.allocatedVramGb}/${r.hostTotalVramGb} GiB VRAM**) · NVMe ${r.allocatedStorageGb} GiB · UE5 **${m.fps} FPS** (${m.bitrateMbps} Mbps, CPU ${m.cpuPercent}%, RAM ${m.memUsedGb}/${m.memTotalGb} GiB)`,
-    `- **Środowisko hosta:** ${hostSummary} · \`cwd=${cwd}\``,
-    `- **Sieć, RAID-1 i kryptografia:** Double VPN **${vpn.tunnelActive ? 'AKTYWNY' : 'ZABLOKOWANY'}** (${vpn.hop1?.name ?? 'Hop1'} → ${vpn.hop2?.name ?? 'Hop2'}) · Air-Gap: **${state.localLockdown?.active ? 'AKTYWNY' : 'WYŁĄCZONY'}** · RAID-1 **[UU] ${raid?.syncPercent ?? 100}%** (${raid?.status ?? 'ACTIVE_SYNCED'}) · Skarbiec QVAULT-2.0: **${vault?.encrypted ? `ZASZYFROWANY (${vault.encryptedFilesCount} plików)` : 'GOTOWY'}**`,
-    `- **Bazy wiedzy i ewolucja:** Abarkus Gen **#${abarkus?.evolution.generation ?? 1}** (Fitness **${abarkus?.evolution.fitnessPct ?? 99.95}%**, **${abarkus?.records.length ?? 0}** rekordów) · Mateusz_1 (**${state.mateusz1System?.records.length ?? 0}** rekordów) · Hiperprzestrzeń (**${state.hyperspace?.transmissions?.length ?? 0}** transmisji, Moduł Ziemia **${state.hyperspace?.earthModule?.deployed ? 'AKTYWNY' : 'GOTOWY'}**)`,
-  ];
-
-  if (fleetAssets.length > 0 && (focusOrbital || focusFleet || /raport|status|stan|szczeg/.test(lower))) {
-    reportLines.push('', '#### Status jednostek i stacji we Flocie Sol');
-    for (const asset of fleetAssets.slice(0, 6)) {
-      reportLines.push(
-        `- **${asset.name}** (\`${asset.callsign}\` · ${asset.role}): status **${asset.status}**, kadłub **${asset.hullIntegrity}%**, reaktor **${asset.reactorOutputPct}%**, sektor \`${asset.orbitBodyId}\``
-      );
-    }
-  }
-
-  return [
-    {
-      stream: 'vllm',
-      text: `[${SHADOW_KERNEL_CODENAME} · UNIVERSAL_SYNTHESIS · ${BUILT_IN_CHAT_MODEL}]`,
-    },
-    ...reportLines.map((text) => ({ stream: 'stdout' as const, text })),
-  ];
-}
-
 export async function executeUniversalShadowKernelCommand(
   rawCommand: string,
   state: VmTransmissionState,
@@ -1236,7 +1186,7 @@ export async function executeUniversalShadowKernelCommand(
       cwd: startCwd,
       kernelRelease,
     });
-    if (!shellRes.commandNotFound) {
+    {
       const durationMs = Math.max(1, Date.now() - startedAt);
       const summary =
         shellRes.lines[0]?.text ??
@@ -1278,101 +1228,26 @@ export async function executeUniversalShadowKernelCommand(
     }
   }
 
-  // Layer 5: Universal A97-Omega Semantic Kernel Interpreter (processes ANY remaining safe/feasible command!)
-  if (options.semanticResolver) {
+  // A model can offer advice, but cannot prove a command ran.
+  let advice = '';
+  if (options.semanticResolver && !state.localLockdown?.active) {
     try {
-      const semantic = await options.semanticResolver({
-        command: trimmed,
-        state,
-        hostSummary,
-        cwd: startCwd,
-        nowIso,
-      });
-      if (semantic.ok && semantic.text.trim()) {
-        const durationMs = Math.max(1, Date.now() - startedAt);
-        const lines: Array<{ stream: ConsoleStreamKind; text: string }> = [
-          {
-            stream: 'vllm',
-            text: `[${SHADOW_KERNEL_CODENAME} · A97_OMEGA_SEMANTIC_EXEC · ${BUILT_IN_CHAT_MODEL} · ${semantic.latencyMs} ms]`,
-          },
-          ...semantic.text
-            .trim()
-            .split('\n')
-            .slice(0, 160)
-            .map((line) => ({ stream: 'stdout' as const, text: line })),
-        ];
-        const summary =
-          semantic.text.trim().split('\n')[0]?.slice(0, 140) ||
-          `Wykonano semantycznie: "${trimmed}"`;
-        const report = buildDetailedCommandExecutionReport({
-          command: trimmed,
-          processed: true,
-          status: 'EXECUTED',
-          layer: 'A97_OMEGA_SEMANTIC_EXEC',
-          handler: `omega97_neural_syscall (${BUILT_IN_CHAT_MODEL})`,
-          exitCode: 0,
-          durationMs,
-          howProcessed: `Zinterpretowano polecenie w języku naturalnym przez warstwę semantyczną ${BUILT_IN_CHAT_MODEL} z realnym kontekstem hosta i statku ${state.endpoint.stationName}.`,
-          steps: [
-            'Zweryfikowano bramkę bezpieczeństwa i wykonalności (OK).',
-            'Polecenie nie było komendą binarną POSIX -> przekazano do warstwy semantycznej Ring-0.',
-            `Wygenerowano merytoryczną odpowiedź operacyjną na silniku ${BUILT_IN_CHAT_MODEL} (${semantic.latencyMs} ms).`,
-          ],
-          stateChanges: ['Zapisano wynik interpretacji semantycznej w konsoli i historii jądra.'],
-          outputPreview: summary,
-          nowIso,
-        });
-        return {
-          ok: true,
-          exitCode: 0,
-          layer: 'A97_OMEGA_SEMANTIC_EXEC',
-          cwd: startCwd,
-          durationMs,
-          kernelRelease,
-          lines,
-          summary,
-          report,
-        };
-      }
-    } catch {
-      // fall through cleanly to Layer 6 deterministic universal synthesis
-    }
+      const semantic = await options.semanticResolver({ command: trimmed, state, hostSummary, cwd: startCwd, nowIso });
+      if (semantic.ok) advice = semantic.text.trim();
+    } catch { /* No output means no execution. */ }
   }
-
-  // Layer 6: Guaranteed Offline Universal Synthesis (zero dead-end guarantee for valid software queries)
   const durationMs = Math.max(1, Date.now() - startedAt);
-  const synthLines = buildDeterministicUniversalSynthesis(trimmed, state, startCwd, hostSummary);
-  const summary = `Wykonano w warstwie UNIVERSAL_SYNTHESIS: "${trimmed}"`;
+  const summary = advice ? 'Odpowiedź AI bez wykonania polecenia.' : 'Nie wykonano polecenia. Brak wyniku narzędzia lub odpowiedzi modelu.';
+  const exitCode = advice ? 1 : 69;
   const report = buildDetailedCommandExecutionReport({
-    command: trimmed,
-    processed: true,
-    status: 'PARTIAL',
-    layer: 'UNIVERSAL_SYNTHESIS',
-    handler: 'shadow_omni_exec.offline_synthesis',
-    exitCode: 0,
-    durationMs,
-    howProcessed:
-      'Przetworzono w trybie deterministycznej syntezy awaryjnej (warstwa 6) z wykorzystaniem aktualnej telemetrii VM, gdy warstwy binarne i semantyczne nie były dostępne.',
-    steps: [
-      'Zweryfikowano bramkę bezpieczeństwa i wykonalności (OK).',
-      'Przeszło przez warstwy 1–5 bez dopasowania binarnego lub aktywnego łącza semantycznego.',
-      'Wygenerowano deterministyczny raport stanu z lokalnej telemetrii Linux_Shadow_SI_VM.',
-    ],
-    stateChanges: ['Zarejestrowano wykonanie w historii jądra bez modyfikacji plików.'],
-    outputPreview: summary,
-    nowIso,
+    command: trimmed, processed: false, status: advice ? 'PARTIAL' : 'FAILED',
+    layer: 'A97_OMEGA_SEMANTIC_EXEC', handler: 'model.advice', exitCode, durationMs,
+    howProcessed: summary, steps: [summary], stateChanges: [], outputPreview: advice || summary, nowIso,
   });
-  return {
-    ok: true,
-    exitCode: 0,
-    layer: 'UNIVERSAL_SYNTHESIS',
-    cwd: startCwd,
-    durationMs,
-    kernelRelease,
-    lines: synthLines,
-    summary,
-    report,
-  };
+  const lines: Array<{ stream: ConsoleStreamKind; text: string }> = [{ stream: 'stderr', text: summary }];
+  if (advice) lines.push({ stream: 'vllm', text: advice });
+  return { ok: false, exitCode, layer: 'A97_OMEGA_SEMANTIC_EXEC', cwd: startCwd,
+    durationMs, kernelRelease, lines, summary, report };
 }
 
 export function recordUniversalKernelExecutionInState(
