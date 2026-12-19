@@ -20,6 +20,14 @@ Shadow przekazuje generowanie odpowiedzi do Gemini z limitem wybranego modelu. P
 
 Wpisz np. „Przygotuj interaktywną listę kontrolną wdrożenia i tabelę z filtrem”. Odpowiedź może zawierać do ośmiu paneli w blokach `shadow-ui`. Interaktywne elementy z odpowiedzi modelu wymagają potwierdzenia przed wysyłką danych. Polecenia terminala wpisuje operator.
 
+### Konsultacje z Shadow z lokalnego Codex CLI
+
+Serwer `scripts/mcp-stdio.mjs` udostępnia narzędzie `shadow_consult`. Uruchamia lokalny moduł `linux_shadow_si_vm` w trybie recenzji. Jest to osobna sesja bez pamięci działającej aplikacji. Nie dodaje uczestnika do rozmowy w ChatGPT.
+
+1. W katalogu Shadow z zainstalowanymi zależnościami uruchom `node scripts/mcp-stdio.mjs --register` po zalogowaniu do Codex CLI. Rejestracja używa nazwy `shadow` i nie nadpisuje innych wpisów.
+2. Udostępnij procesowi MCP zmienną środowiskową `GEMINI_API_KEY` przez konfigurację sekretów lokalnego środowiska. W konfiguracji Codex dla `[mcp_servers.shadow]` można przekazać nazwę zmiennej przez `env_vars = ["GEMINI_API_KEY"]`. Nie wpisuj wartości klucza w plikach projektu. Zalogowanie do ChatGPT nie zapewnia dostępu do Gemini.
+3. Uruchom ponownie Codex. Sprawdź `git_status`, a następnie wywołaj `shadow_consult` z pytaniem w `question` i opcjonalnym fragmentem kodu w `excerpt`. Do Gemini są wysyłane pytanie, fragment kodu i identyfikator lokalnego commitu wraz z instrukcją recenzji. Pomiń sekrety. Model nie ma dostępu do narzędzi wykonawczych. Potwierdzeniem konsultacji jest wynik z polami `ok: true`, `model`, `localHead` i `text`.
+
 ## Funkcje
 - **Transmisja na żywo (WebSocket + noVNC/RFB)**: interaktywny podgląd pulpitu `Linux_Shadow_SI_VM`, przekazywanie myszy i klawiatury, profile jakości (`720p30`, `1080p30`, `1080p60`, `1440p30`), kontrola zasilania VM oraz wykres telemetrii w czasie rzeczywistym.
 - **Konsola VM**: zsynchronizowana konsola szeregowa/SSH `root@Linux_Shadow_SI_VM` działająca przez WebSocket.

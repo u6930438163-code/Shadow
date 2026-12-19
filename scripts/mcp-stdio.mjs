@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local MCP server for Codex CLI. No listener, HTTP address, token export or cloud relay.
+// Local stdio. Only shadow_consult contacts the configured Gemini provider.
 import { createInterface } from 'node:readline';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -14,6 +14,15 @@ const root = path.resolve(path.dirname(filename), '..');
 const protocols = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const schema = { type: 'object', properties: {}, additionalProperties: false };
 const tools = [
+  {
+    name: 'shadow_consult',
+    description: 'Ask the local Shadow project subagent for a read-only review using Gemini. Sends only the supplied question, optional code excerpt and local Git HEAD. Omit secrets. No automatic changes.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['question'], properties: {
+      question: { type: 'string', minLength: 1, maxLength: 8000 },
+      excerpt: { type: 'string', maxLength: 64000 },
+    } },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
   { name: 'project_status', description: 'Read selected persisted application status. A snapshot is not proof of a live remote connection.', inputSchema: schema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'git_status', description: 'Read current local Git branch, HEAD and working tree status; does not fetch or push.', inputSchema: schema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'host_status', description: 'Read actual operating system metrics of the machine running this MCP process, not a remote VM.', inputSchema: schema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
@@ -55,7 +64,7 @@ async function handle(line) {
     if (initialized) return error(id, -32600, 'Already initialized');
     initialized = true;
     const requested = params?.protocolVersion;
-    return respond(id, { protocolVersion: protocols.has(requested) ? requested : '2025-11-25', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'project_linux_client_local', version: '1.0.0' } });
+    return respond(id, { protocolVersion: protocols.has(requested) ? requested : '2025-11-25', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'shadow_local', version: '1.1.0' } });
   }
   if (method === 'ping') return respond(id, {});
   if (!ready) return error(id, -32002, 'Initialize the MCP session first');
@@ -64,6 +73,22 @@ async function handle(line) {
   const name = params?.name;
   if (!tools.some(t => t.name === name)) return error(id, -32602, 'Unknown tool');
   const args = params?.arguments ?? {};
+  if (name === 'shadow_consult') {
+    if (typeof args.question !== 'string' || !args.question.trim() || args.question.length > 8000 ||
+        (args.excerpt !== undefined && (typeof args.excerpt !== 'string' || args.excerpt.length > 64000)) ||
+        Object.keys(args).some(key => key !== 'question' && key !== 'excerpt')) {
+      return error(id, -32602, 'Provide a question and optional excerpt only');
+    }
+    try {
+      const { head } = await invoke('git_status');
+      const { tsImport } = await import('tsx/esm/api');
+      const { consultShadow } = await tsImport('../src/core/shadowConsult.ts', import.meta.url);
+      const review = await consultShadow(root, head, args.question, args.excerpt ?? '');
+      return respond(id, { content: [{ type: 'text', text: JSON.stringify(review) }], isError: !review.ok });
+    } catch {
+      return respond(id, { content: [{ type: 'text', text: 'Cannot reach Shadow. Check project dependencies, Git and model configuration.' }], isError: true });
+    }
+  }
   if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) return error(id, -32602, 'No arguments accepted');
   try {
     const result = await invoke(name);
@@ -77,8 +102,14 @@ async function register() {
   const options = { cwd: root, timeout: 20000, maxBuffer: 1024 * 1024 };
   const status = await exec('codex', ['login','status'], options);
   if (!/logged in using chatgpt/i.test(status.stdout + status.stderr)) throw new Error('Run codex login with your ChatGPT account first');
-  await exec('codex', ['mcp','add','project_linux_client','--',process.execPath,filename], options);
-  process.stdout.write('Registered project_linux_client via stdio. Restart Codex and run codex mcp list.\n');
+  const existing = await exec('codex', ['mcp','list','--json'], options);
+  const entry = JSON.parse(existing.stdout).find(item => item.name === 'shadow');
+  if (entry) {
+    if (entry.transport?.command === process.execPath && entry.transport?.args?.[0] === filename && entry.enabled !== false) return;
+    throw new Error('The shadow name is already in use');
+  }
+  await exec('codex', ['mcp','add','shadow','--',process.execPath,filename], options);
+  process.stdout.write('Registered shadow via stdio. Restart Codex and run codex mcp list.\n');
 }
 
 if (process.argv[2] === '--register') {
