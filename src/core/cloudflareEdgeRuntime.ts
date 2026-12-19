@@ -606,7 +606,10 @@ export async function handleCloudflareApiRequest(
       return edgeJson({ ok: false, error: 'Zablokowano żądanie z obcego źródła (Origin).' }, 403);
     }
     const configuredAdminToken = env.SHADOW_ADMIN_TOKEN?.trim() || '';
-    if (configuredAdminToken) {
+    if (!configuredAdminToken) {
+      return edgeJson({ ok: false, authRequired: true, error: 'Ustaw SHADOW_ADMIN_TOKEN w Cloudflare Secrets.' }, 401);
+    }
+    {
       const authHeader = request.headers.get('Authorization') || '';
       const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
       if (!bearer || !(await timingSafeStringEqual(bearer, configuredAdminToken))) {
