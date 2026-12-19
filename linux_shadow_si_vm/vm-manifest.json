@@ -1,0 +1,12 @@
+{
+  "vmName": "Shadow_Lambda_Earth_Mesh_0D",
+  "hostId": "EARTH_BINARY_ELECTRIC_SPHERE_MESH_0D",
+  "stationName": "Earth-Binary-Electric-Sphere-0D",
+  "hostFqdn": "0d.earth-binary-electric.sphere.mesh",
+  "singularityPoint": "0D(0,0,0) · OMNIPOINT_EARTH_SPHERE",
+  "topology": "S²(Ziemia) → P₀(0,0,0) · L=0 · Δt=0.00ms",
+  "stealthMode": "GHOST_ZERO_TRACE",
+  "managedBy": "Subagent Shadow",
+  "updatedAt": "2026-12-19T20:10:00.000Z",
+  "status": "ACTIVE"
+}
