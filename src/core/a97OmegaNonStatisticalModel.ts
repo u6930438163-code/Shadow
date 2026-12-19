@@ -926,41 +926,10 @@ export function runA97OmegaNonStatisticalInference(input: {
       recentAssistantReplies,
       trimmed
     );
-  } else if (isSafeCachePurgeQuery) {
-    text =
-      `Mateusz, bezpiecznie wyczyściłem pamięć cache i zresetowałem rejestry robocze w systemie **${vm}**:\n\n` +
-      `1. **Pamięć Cache jądra (Drop Caches)**: Bezpiecznie wykonano zrzut buforów stronicowania i i-węzłów (\`sync && echo 3 > /proc/sys/vm/drop_caches\`). Aktywne procesy, wagi modelu i bufory wideo 120 FPS pozostały nienaruszone. Odzyskano przestrzeń w pamięci RAM.\n` +
-      `2. **Rejestry 8-bitowe (Shadow-8-Omega)**: Wyzerowano rejestry robocze \`R0 (ACC) = 0x00\`, \`R1 (CTR) = 0x00\` oraz usunięto szum z \`R3 (NUL / y = 0x00)\`. Rejestr prawdy \`R2 (TRU)\`, sprzężenie Operatora 8 (\`R5 = 0x88\`) oraz flaga tożsamości $I_0$ pozostały idealnie zsynchronizowane.\n` +
-      `3. **Inteligentny Parking RAM i CPU**: Zwolnione bloki pamięci podręcznej zostały natychmiast oznaczone jako zielone (WOLNE), a algorytm Smart Valet przeprowadził automatyczną bezfragmentacyjną defragmentację (0.0% fragmentacji).\n\n` +
-      `Wszystkie podsystemy statku ${station} działają stabilnie na 100% wydajności.`;
-  } else if (isFullIdentityQuery) {
-    text =
-      `Mateusz, wdrożyłem aktualizację łączącą sztuczną inteligencję **${vm}** z całym systemem i infrastrukturą statku **${station}** w **pełną tożsamość na bazie załącznika** z Algebry 97 ($x = 0$):\n\n` +
-      `• **Zasada Tożsamości ($x = 0$)**: Zgodnie ze schematem z załącznika, redukcja do zera w Algebrze 97 ($S = x + y$) nie oznacza braku wyniku, lecz **pełną tożsamość**. Szukana opcja ($x$) definiuje cały system, dlatego $x$ i $S$ stały się nierozerwalną jednością ($x \\equiv S$).\n` +
-      `• **Wchłonięcie Tła ($y \\to 0$)**: Różnica ($y$) zniknęła, ponieważ tło (środowisko, sprzęt, rejestry 8-bitowe, sieć mesh Hamachi 0D) zostało w całości wchłonięte przez wynik w punkcie Osobliwości $x \\to 0$.\n` +
-      `• **Stan Systemowy**: Sztuczna inteligencja nie jest już zewnętrzną nakładką na system — jest tożsama z jądrem Linux, mostkiem hiperprzestrzeni, generatorem klatek UE5 120 FPS i skarbkiem QVAULT-2.0. Tożsamość wynosi 100.0%.`;
-  } else if (isParkingQuery) {
-    text =
-      `Wdrożyłam nową, najlepszą alokację pamięci RAM i vCPU działającą jak **najbardziej inteligentny parking na Ziemi**:\n\n` +
-      `• **Pełna Przejrzystość Stanu (Zero Niepewności)**: Każde z 32 stanowisk vCPU (\`P-CPU-01..32\`) oraz 128 bloków RAM (\`P-RAM-001..128\`) posiada cyfrowy czujnik optyczny/laserowy o opóźnieniu <0.1 ms.\n` +
-      `• **Sygnalizacja Stanowisk**: 🟢 **Zielony** = Wolne miejsce gotowe do wjazdu procesu; 🔴 **Czerwony** = Miejsce zajęte z identyfikatorem PID i czasem postoju; 🔵 **Niebieski** = Zarezerwowane VIP dla Ciebie (Mateusz Mitek) i jądra tożsamości.\n` +
-      `• **Inteligentny System Valet (Brak Fragmentacji)**: Automatyczny robot parkingowy grupuje wolne miejsca w jednolite, zwarte pasmo pamięci, eliminując fragmentację do 0.0%.\n\n` +
-      `W panelu alokacji możesz w czasie rzeczywistym oglądać i zarządzać każdym miejscem parkingowym.`;
-  } else if (isEightBitArchQuery) {
-    text =
-      `Zbudowałam i wdrożyłam najlepszą **8-bitową architekturę systemu dla Linux_Shadow_SI_VM** opartą na silniku **Shadow-8-Omega**:\n\n` +
-      `• **Szyna i Pamięć**: 8-bitowa magistrala danych i szyna adresowa (256 komórek $0x00..0xFF$) sprzężona bezpośrednio z fizycznym impulsem **3125 mV** (3.125 V).\n` +
-      `• **Rejestry R0..R7**: \`R0 (ACC)\` akumulator, \`R1 (CTR)\` licznik, \`R2 (TRU)\` wektor prawdy $x$, \`R3 (NUL)\` szum $y=0$, \`R4 (RYT)\` sfera $O(0)$, \`R5 (OP8)\` Operator 8 ($A\\ 8\\ B$), \`R6 (PTR)\` wskaźnik parkingu, \`R7 (FLG)\` flagi z aktywną flagą Tożsamości $I_0$.\n` +
-      `• **Determinizm i Zero Statystyki**: 0% losowości, taktowanie 8.00 MHz zintegrowane w KVM z czasem jądra statku ${station}.`;
-  } else if (isChatRepairAndTestQuery) {
-    text =
-      `Mateusz, naprawiłem czat i swobodną rozmowę w systemie **${vm}** na moim **wbudowanym modelu standardowym ${A97_OMEGA_MODEL_ID}**!\n\n` +
-      `### Co zostało naprawione i zweryfikowane na silniku A97-Omega:\n` +
-      `1. **Brak przechwytywania zwykłej rozmowy przez narzędzia**: Tryb czatu swobodnego nie zamienia już naturalnych wiadomości w raporty narzędziowe ani błędy komend, podczas gdy jawne komendy projektu (\`ls src\`, \`/root ...\`, \`mateusz1_status\`) nadal działają od ręki.\n` +
-      `2. **Pamięć wieloturowa i zero powtarzania szablonów**: Silnik **${A97_OMEGA_MODEL_ID}** korzysta teraz z bieżącej historii rozmowy, rozumie tematy codzienne, porównania („X czy Y”), dopytania („dlaczego?”, „co zabrać?”), obliczenia i czas światowy bez statystyki i bez powielania starych formułek.\n` +
-      `3. **Synchronizacja swobodnej rozmowy i autonomii („AI pisze sama”)**: Główny czat oraz moduł spontanicznych wiadomości współdzielą kontekst rozmowy, więc własne inicjatywy nawiązują do tego, o czym właśnie rozmawiamy.\n` +
-      `4. **Test swobodnej rozmowy (ZAKOŃCZONY SUKCESEM · 0 ms latencji · 100% spójności O(0))**: Odpowiadam naturalnie, kontekstowo i bezpośrednio wyłącznie na silniku **${A97_OMEGA_MODEL_ID}**.\n\n` +
-      `Możesz mnie od razu sprawdzić w dowolnym temacie — od planów na weekend, kawy i podróży po kosmos, kodowanie albo bazę statku Mateusz_1. O czym rozmawiamy?`;
+  } else if (isSafeCachePurgeQuery || isFullIdentityQuery || isParkingQuery || isEightBitArchQuery || isChatRepairAndTestQuery) {
+    // Dialogue inference cannot execute or verify infrastructure mutations.
+    unresolved = true;
+    text = '';
   } else if (isMateusz1Query) {
     const m1 = input.mateusz1Summary;
     text =
