@@ -379,6 +379,9 @@ test('A101 routes the mobile repair request, recalls context and distinguishes L
   assert.equal(a.communication.y, 93);
   assert.match((await send('Dostałeś moją wiadomość?')).reply.content, /Tak, widzę/);
   assert.match((await send('Jaki jest mój ulubiony kolor?')).reply.content, /turkusowy/);
+  assert.match((await send('A jaki jest mój ulubiony kolor?')).reply.content, /turkusowy/);
+  await send('Mój projekt nazywa się Atlas_77.');
+  assert.match((await send('A jak nazywa się mój projekt?')).reply.content, /Atlas_77/);
   assert.match((await send('Jakim modelem jesteś?')).reply.content, /A97-Omega/);
   assert.match((await send('Ile to 47 + 25?')).reply.content, /72/);
 });

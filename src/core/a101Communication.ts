@@ -45,7 +45,8 @@ export function prepareA101(message: string, turns: Turn[]) {
 
 // User-provided facts can be recalled, but never become executable commands.
 export function recallA101(message: string, history: Turn[]) {
-  const q = message.trim().toLowerCase();
+  const q = message.trim().toLowerCase()
+    .replace(/^(?:(?:a|no|więc|to|hej|shadow|powiedz mi|przypomnij mi)[, ]+){1,4}/u, '');
   const users = history.filter(m => m.role === 'user').reverse();
   if (/^(?:czy )?(?:dostał[ae]ś|dostal[ae]s|widzisz|otrzymał[ae]ś|odebrał[ae]ś)(?: (?:moją |ostatnią |poprzednią )?(?:wiadomość|wiadomosc|to|tekst))?[?!. ]*$/.test(q)) {
     return users.length ? 'Tak, widzę tę wiadomość i poprzednią w bieżącym czacie.' : 'Tak, widzę tę wiadomość. W bieżącym kontekście nie ma wcześniejszej.';
@@ -56,7 +57,13 @@ export function recallA101(message: string, history: Turn[]) {
   if (/^(?:co (?:napisałem|pisałem|mówiłem)(?: wcześniej| przed chwilą| ostatnio)?|pamiętasz co pisałem)[?!. ]*$/.test(q)) {
     return users.length ? 'Twoja poprzednia wiadomość to „' + users[0].content.slice(0,300).replace(/[\x60<>[\]*_]/g,'') + '”.' : 'Nie widzę wcześniejszej wiadomości w tym czacie.';
   }
+  if (/^(?:dlaczego|czemu)[?!. ]*$/.test(q) && /zabrać|spakować/.test(users[0]?.content.toLowerCase() ?? '')) {
+    if (users.slice(1,4).some(t => /jezior|nad wod|plaż/i.test(t.content))) {
+      return 'Nad wodą łatwo zmarznąć po kąpieli, szczególnie gdy wieje. Dlatego warto mieć suchą koszulkę i lekką bluzę. Telefon i dokumenty możesz schować do szczelnego woreczka.';
+    }
+  }
   const facts = [
+    {ask: /^(?:jak (?:się nazywa|nazywa się) (?:mój |nasz )?projekt|jaka jest nazwa (?:mojego |naszego )?projektu)/, find: /^(?:(?:mój|nasz) projekt (?:nazywa się|to)|nazwa projektu to)\s+([\p{L}\d_-]{1,60})/iu, label: 'Nazwa projektu to'},
     {ask: /^(?:jak (?:się nazywam|mam na imię)|pamiętasz moje imię)/, find: /^(?:mam na imię|nazywam się|mów mi)\s+([\p{L}-]{2,40})/iu, label: 'Twoje imię to'},
     {ask: /^(?:gdzie mieszkam|w jakim mieście mieszkam)/, find: /^mieszkam (?:w|we)\s+([\p{L} -]{2,60})/iu, label: 'Mieszkasz w'},
     {ask: /^(?:jaki jest mój ulubiony kolor|jaki kolor lubię|pamiętasz mój ulubiony kolor)/, find: /^(?:mój ulubiony kolor to|najbardziej lubię kolor)\s+([\p{L}-]{2,40})/iu, label: 'Twój ulubiony kolor to'},

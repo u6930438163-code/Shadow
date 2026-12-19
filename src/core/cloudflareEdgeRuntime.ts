@@ -431,6 +431,7 @@ function runShadowChat(userPrompt: string, state: VmTransmissionState) {
   const answer = runA97OmegaNonStatisticalInference({
     userPrompt,
     conversationHistory: history,
+    clarifyUnknown: true,
     operatorName: state.sovereignLink?.soleOperatorName || 'Mateusz Mitek',
     allocatedVramGb: state.resources?.allocatedVramGb,
   });

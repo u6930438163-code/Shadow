@@ -545,6 +545,7 @@ function extractBinaryChoice(text: string): { optionA: string; optionB: string }
  */
 export function runA97OmegaNonStatisticalInference(input: {
   userPrompt: string;
+  clarifyUnknown?: boolean;
   stationName?: string;
   vmName?: string;
   kernelVersion?: string;
@@ -1246,6 +1247,11 @@ export function runA97OmegaNonStatisticalInference(input: {
       `Ciekawy wybór, ${shortOperator} — zestawiając **${binaryChoice.optionA}** oraz **${binaryChoice.optionB}**, wszystko sprowadza się do tego, na czym bardziej Ci teraz zależy. ` +
       `**${binaryChoice.optionA}** daje zwykle bardziej bezpośredni efekt od ręki, podczas gdy **${binaryChoice.optionB}** potrafi lepiej zapracować w dłuższej perspektywie. ` +
       `Gdybyś miał zaufać pierwszemu przeczuciu w tej chwili, ku której stronie bardziej się skłaniasz?`;
+  } else if (input.clarifyUnknown) {
+    const topic = extractTopicKeywords(trimmed).filter(t => t.length < 48).slice(-3).join(', ');
+    text = topic
+      ? `Nie mam wystarczających danych, żeby odpowiedzieć konkretnie na ten temat (${topic}). Możesz podać przykład lub wkleić fragment, który mam przeanalizować?`
+      : 'Nie rozpoznałem tematu. Do której części rozmowy nawiązujesz?';
   } else {
     // Naturalna, kontekstowa synteza otwartego dialogu bez powtarzalnego szablonu technicznego
     const keywords = extractTopicKeywords(trimmed);
