@@ -269,7 +269,7 @@ export function buildAsyncClocklessLanes(): AsyncClocklessLane[] {
   return [
     {
       laneId: 'ASYNC-LANE-DIALOG',
-      name: 'Kanał Dialogu Swobodnego (gemini-3.1-flash-lite)',
+      name: 'Kanał Dialogu Swobodnego (A97-Omega)',
       clockDependency: 'NONE_CLOCKLESS_ASYNC',
       triggerCondition: 'Impuls słowa Mateusza',
       independentPhaseDeg: 17,

@@ -4,9 +4,9 @@ Klient transmisji na żywo z serwerem WebSocket (`/ws/live-transmission`) i wspa
 
 ## Czat i automatyczna praca nad projektem
 
-Serwer Node.js korzysta z klucza `GEMINI_API_KEY` ustawionego w środowisku serwera. Brak odpowiedzi modelu powoduje błąd. Tryb lokalnej blokady połączeń pozostaje nadrzędny.
+Serwer Node.js i Worker korzystają z lokalnego A97-Omega V8. A101 dzieli wiadomość na sygnał i tło, dobiera kontekst i obsługuje brak odpowiedzi, wyjątki i nieznane intencje. Zwraca wcześniejsze informacje lub prosi o doprecyzowanie. Nie uruchamia narzędzi. Polecenie `/root napraw czat i swobodną rozmowę` wykonuje diagnostykę w Workerze.
 
-- W głównym czacie wpisz np. `/auto przenieś funkcję walidacji do osobnego modułu, popraw importy i uruchom testy`. W trybie automatycznym Shadow może wykonać do 24 rund narzędzi. Serwer przyjmuje jedno zadanie `/auto` naraz. HTTP 202 oznacza przyjęcie do kolejki. Wynik trafi na czat, błędy do dziennika. Zamknięcie karty nie zatrzymuje pracy, ale restart procesu przerywa zadanie.
+- Na Node.js użyj np. `/auto git_status`. Narzędzia rozpoznają bezpośrednie polecenia. Złożone zadania wymagają podziału na osobne kroki. HTTP 202 oznacza przyjęcie do kolejki, bez potwierdzenia wykonania.
 - Shadow potrzebuje aktywnej autonomii, odblokowanego jądra i `allowFullProjectWrite`. Edycja obejmuje kod, backend, skrypty, manifesty i konfigurację. Przed zmianą istniejącego pliku narzędzie odczytuje jego wersję (`revision`). Do zamiany jednego fragmentu służy `oldText`, do przeniesienia bez nadpisania celu `moveTo`. Limit pliku wynosi 4 MiB. Narzędzia plikowe wykluczają m.in. `.git`, `.github`, `.env` i klucze prywatne. Zmiany dotyczą katalogu roboczego serwera.
 - Rozpoznane polecenia terminala, np. `/root uname -a`, zwracają wynik procesu i kod zakończenia. Odpowiedź opisowa AI nie potwierdza wykonania polecenia. Synchronizacja nie odtwarza automatycznie historii.
 - Opcjonalne API `/v1/chat/completions` i `/v1/completions` wymaga osobnego serwera vLLM pod `ORBITAL_VLLM_URL` (bazowy adres HTTPS bez `/v1`, inny niż adres klienta Shadow). Klucz dostępu pobiera z `ORBITAL_VLLM_API_KEY`. Zapytania do tego API trafiają do skonfigurowanego serwera.
@@ -16,7 +16,7 @@ Serwer Node.js korzysta z klucza `GEMINI_API_KEY` ustawionego w środowisku serw
 
 Główny czat wysyła wiadomości przez HTTP. Limit pojedynczego tekstu wynosi 1 000 000 jednostek UTF-16 (niektóre emoji zajmują dwie). Dotyczy też zadań `/auto`. Limity plików, poleceń powłoki i rozmiaru ramek WebSocket pozostają osobne. Zbyt długi tekst wraca do edytora. Niektóre modele przyjmują mniej danych, zwłaszcza gdy historia i załączniki zajmują część kontekstu.
 
-Shadow przekazuje generowanie odpowiedzi do Gemini z limitem wybranego modelu. Połączenia z vLLM korzystają z ustawienia serwera, chyba że klient API poda własne `max_tokens`. Domyślny model w osobnym panelu OpenAI ma limit 128 000 tokenów odpowiedzi. Koszt i czas generowania zależą od modelu i długości odpowiedzi.
+Czat A97/A101 obsługuje tekst. Załączniki wymagające interpretacji obrazu oraz automatyczne planowanie zmian przez zewnętrzny model są niedostępne.
 
 Wpisz np. „Przygotuj interaktywną listę kontrolną wdrożenia i tabelę z filtrem”. Odpowiedź może zawierać do ośmiu paneli w blokach `shadow-ui`. Interaktywne elementy z odpowiedzi modelu wymagają potwierdzenia przed wysyłką danych. Polecenia terminala wpisuje operator.
 
@@ -25,8 +25,8 @@ Wpisz np. „Przygotuj interaktywną listę kontrolną wdrożenia i tabelę z fi
 Serwer `scripts/mcp-stdio.mjs` udostępnia narzędzie `shadow_consult`. Uruchamia lokalny moduł `linux_shadow_si_vm` w trybie recenzji. Jest to osobna sesja bez pamięci działającej aplikacji. Nie dodaje uczestnika do rozmowy w ChatGPT.
 
 1. W katalogu Shadow z zainstalowanymi zależnościami uruchom `node scripts/mcp-stdio.mjs --register` po zalogowaniu do Codex CLI. Rejestracja używa nazwy `shadow` i nie nadpisuje innych wpisów.
-2. Udostępnij procesowi MCP zmienną środowiskową `GEMINI_API_KEY` przez konfigurację sekretów lokalnego środowiska. W konfiguracji Codex dla `[mcp_servers.shadow]` można przekazać nazwę zmiennej przez `env_vars = ["GEMINI_API_KEY"]`. Nie wpisuj wartości klucza w plikach projektu. Zalogowanie do ChatGPT nie zapewnia dostępu do Gemini.
-3. Uruchom ponownie Codex. Sprawdź `git_status`, a następnie wywołaj `shadow_consult` z pytaniem w `question` i opcjonalnym fragmentem kodu w `excerpt`. Do Gemini są wysyłane pytanie, fragment kodu i identyfikator lokalnego commitu wraz z instrukcją recenzji. Pomiń sekrety. Model nie ma dostępu do narzędzi wykonawczych. Potwierdzeniem konsultacji jest wynik z polami `ok: true`, `model`, `localHead` i `text`.
+2. Uruchom ponownie Codex. Sprawdź `git_status`, następnie użyj `shadow_consult` z polem `question`. Nie potrzeba klucza modelu. Narzędzie zwraca nazwę ścieżki odpowiedzi i pole `usedFallback`. Z opcjonalnego fragmentu kodu podaje liczbę znaków i linii.
+3. Konsultacja działa na lokalnym kodzie. Nie otwiera sesji SSH ani połączenia z inną maszyną.
 
 ## Funkcje
 - **Transmisja na żywo (WebSocket + noVNC/RFB)**: interaktywny podgląd pulpitu `Linux_Shadow_SI_VM`, przekazywanie myszy i klawiatury, profile jakości (`720p30`, `1080p30`, `1080p60`, `1440p30`), kontrola zasilania VM oraz wykres telemetrii w czasie rzeczywistym.

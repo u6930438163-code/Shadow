@@ -1,74 +1,30 @@
-import { describe, it } from 'node:test';
+import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import { ThinkingLevel } from '@google/genai';
-import {
-  A97_NEURAL_BACKEND_MODELS,
-  getThinkingLevelForModel,
-  isLegacyCannedFillerMessage,
-  isQuotaOrRateLimitError,
-  isTransientUnavailableError,
-  parseRetryDelayMs,
-  resetA97NeuralCooldowns,
-  selectOrderedNeuralModels,
-} from './a97OmegaLiveNeuralEngine';
+import {shadowDialogue} from './shadowDialogue';
+import {runA97OmegaNonStatisticalInference as infer} from './a97OmegaNonStatisticalModel';
+import {createInitialVmState} from './vmEngine';
+import {runNikolaProjectSubagent} from './nikolaProjectSubagent';
 
-describe('A97 Omega Live Neural Engine configuration & resilience', () => {
-  it('uses active @google/genai free-tier models (gemini-3.5-flash-lite primary + gemini-4-hydrogen failover)', () => {
-    assert.deepEqual([...A97_NEURAL_BACKEND_MODELS], [
-      'gemini-3.5-flash-lite',
-      'gemini-4-hydrogen',
-    ]);
-    assert.equal(
-      (A97_NEURAL_BACKEND_MODELS as readonly string[]).includes('gemini-3.1-flash-lite'),
-      false
-    );
-  });
+test('A97 answers directly and A101 recovers without network access', () => {
+  assert.equal(shadowDialogue('Ile to 42 + 7?').usedFallback,false);
+  const fail = () => {throw new Error('test');};
+  const recovered = shadowDialogue('A jaki jest mój ulubiony kolor?', [{role:'user',content:'Mój ulubiony kolor to turkusowy'}],fail);
+  assert.equal(recovered.model,'A101');
+  assert.match(recovered.responseContent,/turkusowy/);
+  const empty = shadowDialogue('Pytanie',[],input=>({...infer(input),responseContent:' '}));
+  assert.equal(empty.model,'A101');
+  assert.equal(empty.partition.s,empty.partition.x+empty.partition.y);
+  assert.equal(shadowDialogue('abcXYZ123',[]).usedFallback,true);
+});
 
-  it('selects optimal per-model ThinkingLevel (MINIMAL for flash-lite, LOW for Gemini 4)', () => {
-    assert.equal(getThinkingLevelForModel('gemini-3.5-flash-lite'), ThinkingLevel.MINIMAL);
-    assert.equal(getThinkingLevelForModel('gemini-4-hydrogen'), ThinkingLevel.LOW);
-  });
-
-  it('detects quota (429) and transient unavailability (503 high demand / timeout) errors', () => {
-    assert.equal(isQuotaOrRateLimitError('429 RESOURCE_EXHAUSTED'), true);
-    assert.equal(isQuotaOrRateLimitError('503 UNAVAILABLE'), false);
-
-    assert.equal(
-      isTransientUnavailableError(
-        '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}'
-      ),
-      true
-    );
-    assert.equal(isTransientUnavailableError('Timeout silnika neuronowego (26000 ms)'), true);
-    assert.equal(isTransientUnavailableError('Invalid JSON payload'), false);
-
-    assert.equal(parseRetryDelayMs('"retryDelay": "45s"', 600_000), 45_000);
-  });
-
-  it('filters legacy canned filler replies from neural conversation history', () => {
-    assert.equal(
-      isLegacyCannedFillerMessage(
-        'Fajnie, że wspominasz o „Test systemu” — chętnie posłucham więcej z Twojej perspektywy. Rozwiniesz tę myśl trochę szerzej?'
-      ),
-      true
-    );
-    assert.equal(
-      isLegacyCannedFillerMessage('Ciekawe spojrzenie na temat: test'),
-      true
-    );
-    assert.equal(
-      isLegacyCannedFillerMessage(
-        'W Tokio jest teraz 02:05 w nocy. A u mnie na pokładzie Mitek_1 panuje pełny spokój!'
-      ),
-      false
-    );
-  });
-
-  it('returns models in configured order when cooldowns are cleared', () => {
-    resetA97NeuralCooldowns();
-    assert.deepEqual(selectOrderedNeuralModels(A97_NEURAL_BACKEND_MODELS), [
-      'gemini-3.5-flash-lite',
-      'gemini-4-hydrogen',
-    ]);
-  });
+test('direct project calls stay local and consultation cannot trigger a tool',async()=>{
+  const input = {workspaceRoot:process.cwd(),state:createInitialVmState(),userText:'read package.json',
+    rootCommand:null,rootOutput:[],attachments:[],history:[],isFallback:false,forceTools:true,
+    getVllmEnv:()=>({}),getHyperspaceMcpEnv:()=>({}),getLucyMcpEnv:()=>({})};
+  const read = await runNikolaProjectSubagent(input);
+  assert.ok(read.ok);
+  assert.equal(read.subagentMeta.toolCalls[0]?.toolName,'project_read_file');
+  const review = await runNikolaProjectSubagent({...input,reviewOnly:true});
+  assert.ok(review.ok);
+  assert.deepEqual(review.subagentMeta.toolCalls,[]);
 });

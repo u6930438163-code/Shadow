@@ -77,7 +77,7 @@ describe('Hybrid GPU + CPU Uncensored Omega 97 Server (Default Max Requirements)
     assert.equal(blockedPatch.ok, false);
 
     const blockedCompletion = await executeOpenAiChatCompletion(base, {
-      model: 'gemini-4-hydrogen',
+      model: 'unapproved-remote-model',
       messages: [{ role: 'user', content: 'Test blokady' }],
     });
     assert.equal(blockedCompletion.ok, false);

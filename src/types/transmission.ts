@@ -458,7 +458,7 @@ export interface SubagentNikolaStatusPayload {
   securityPolicy?: string;
   revokedByAegis2?: boolean;
   revocationReason?: string | null;
-  geminiConfigured: boolean;
+  fallbackAlgorithm: string;
   airGapBlocked: boolean;
   kernelUnlocked: boolean;
   kernelMode: string;

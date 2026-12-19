@@ -630,7 +630,7 @@ export function generateOmega97SpontaneousDecision(
     let newMemoryNote: string | undefined;
 
     const asksSpecificallyWhichEngine =
-      /(?:jaki\s+(?:silnik|model)|na\s+jakim\s+(?:silniku|modelu)|czy\s+(?:dzia[łl]a|u[żz]ywasz)\s+(?:omega\s*97|ollam|gemini)|wy[łl][ąa]czn(?:y|ym)\s+silnik)/i.test(
+      /(?:jaki\s+(?:silnik|model)|na\s+jakim\s+(?:silniku|modelu)|czy\s+(?:dzia[łl]a|u[żz]ywasz)\s+(?:omega\s*97|ollam)|wy[łl][ąa]czn(?:y|ym)\s+silnik)/i.test(
         lower
       ) && !/(?:napraw|przetestuj)/i.test(lower);
 

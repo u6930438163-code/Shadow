@@ -321,7 +321,7 @@ test('Cloudflare Edge blocks replay attacks (403) and prototype pollution payloa
 
 test('Shadow uses the built-in A97 engine even when an external model is requested', async () => {
   resetCloudflareEdgeIsolateForTests();
-  const env = makeEnv(undefined, { GEMINI_API_KEY: 'unused-test-key' });
+  const env = makeEnv();
   const token = await createSessionToken(env);
   const model = 'A97-Omega-Relational-Resonance-V8';
   const original = globalThis.fetch;
@@ -335,7 +335,7 @@ test('Shadow uses the built-in A97 engine even when an external model is request
       }), env);
       assert.equal(res.status, 200);
       const body = await res.json() as {model:string; reply:{role:string;content:string}};
-      assert.equal(body.model, model);
+      assert.equal(body.model, text.length > 200000 ? 'A101' : model);
       assert.equal(body.reply.role, 'nikola');
       assert.ok(body.reply.content.trim());
       if (text.startsWith('Ile')) assert.match(body.reply.content, /579/);

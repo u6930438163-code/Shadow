@@ -1,28 +1,10 @@
-import { GoogleGenAI } from '@google/genai';
-import { A97_NEURAL_BACKEND_MODELS, readServerNeuralApiKey } from './a97OmegaLiveNeuralEngine';
-import { runNikolaProjectSubagent } from './nikolaProjectSubagent';
-import { createInitialVmState } from './vmEngine';
+import {shadowDialogue} from './shadowDialogue';
 
-// Only explicit review material goes to the model. Never import runtime chat,
-// vault data, shell output or credentials from the host into this consultation.
-export async function consultShadow(
-  root: string, head: string, question: string, excerpt: string,
-  ai?: GoogleGenAI,
-) {
-  const apiKey = readServerNeuralApiKey();
-  if (!ai && !apiKey) return { ok: false, error: 'GEMINI_API_KEY missing in the Shadow MCP process.' };
-  const result = await runNikolaProjectSubagent({
-    ai: ai ?? new GoogleGenAI({ apiKey }),
-    agentId: 'linux_shadow_si_vm',
-    reviewOnly: true,
-    workspaceRoot: root,
-    state: createInitialVmState(),
-    userText: JSON.stringify({ repository: 'Shadow', localHead: head, question, excerpt }),
-    history: [], attachments: [], rootCommand: null, rootOutput: [], isFallback: false,
-    backendModels: A97_NEURAL_BACKEND_MODELS,
-    getVllmEnv: () => ({}), getHyperspaceMcpEnv: () => ({}), getLucyMcpEnv: () => ({}),
-  });
-  if (!result.ok) return { ok: false, error: 'Shadow did not return a verified model response.' };
-  return { ok: true, source: 'local_project_module', agent: 'linux_shadow_si_vm',
-    model: result.modelUsed, localHead: head, text: result.text };
+export async function consultShadow(_root:string,head:string,question:string,excerpt:string) {
+  if (/^\s*\/(?:root|auto)\b/i.test(question)) return {ok:false,error:'Konsultacje MCP nie wykonują poleceń.'};
+  const answer = shadowDialogue(question);
+  const context = excerpt ? {lines:excerpt.split('\n').length,characters:excerpt.length} : undefined;
+  return {ok:true, source:'local_project_module',agent:'linux_shadow_si_vm',model:answer.model,
+    usedFallback:answer.usedFallback,communication:answer.partition,localHead:head,context,
+    text:answer.responseContent + (context ? '\nFragment kodu: '+context.lines+' wierszy. Analiza semantyczna kodu jest niedostępna.' : '')};
 }

@@ -339,7 +339,7 @@ describe('Global Hyperspace Transmissions Channel (Real Data Only · SSH+MCP @ o
       metrics: { ...repliedOnMitek.state.metrics, cpuPercent: 77.7 },
       vllmHybrid: {
         ...repliedOnMitek.state.vllmHybrid,
-        primary: { ...repliedOnMitek.state.vllmHybrid.primary, vllmModel: 'gemini-4-hydrogen' },
+        primary: { ...repliedOnMitek.state.vllmHybrid.primary, vllmModel: 'unapproved-remote-model' },
       },
     };
     const reSynced = syncHyperspaceWithMitek1RealTelemetry(updatedCpuState, '2026-12-07T15:06:00.000Z');
@@ -347,7 +347,7 @@ describe('Global Hyperspace Transmissions Channel (Real Data Only · SSH+MCP @ o
     assert.ok(mitekTx);
     assert.ok(mitekTx.dialogue.length >= 3);
     assert.ok(mitekTx.dialogue[0].text.includes('77.7%'));
-    assert.ok(mitekTx.dialogue[0].text.includes('gemini-4-hydrogen'));
+    assert.ok(mitekTx.dialogue[0].text.includes('unapproved-remote-model'));
     assert.ok(mitekTx.dialogue.some((d) => d.text === 'Sprawdź odświeżenie telemetrii'));
   });
 });

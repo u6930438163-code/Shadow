@@ -25,13 +25,13 @@ describe('vLLM SSH+MCP Hybrid Router (orbital_station -> Lucy_01 fallback)', () 
     assert.equal(VLLM_MODEL_CATALOG.length, 1);
     assert.equal(VLLM_MODEL_CATALOG[0]?.id, 'A97-Omega-Relational-Resonance-V8');
     assert.equal(getVllmModelSpec(OPTIMAL_PRIMARY_VLLM_MODEL)?.quantization, 'A97-Ω Pure O(0)');
-    assert.equal(getVllmModelSpec('gemini-4-hydrogen'), undefined);
+    assert.equal(getVllmModelSpec('unapproved-remote-model'), undefined);
     assert.equal(getVllmModelSpec('Shadow-Nexus-72B-GPU-CPU-Uncensored-FP8'), undefined);
 
     const legacy = {
       ...initial,
       primary: { ...initial.primary, vllmModel: 'Qwen/Qwen2.5-Coder-32B-Instruct-AWQ' },
-      fallback: { ...initial.fallback, vllmModel: 'gemini-4-hydrogen' },
+      fallback: { ...initial.fallback, vllmModel: 'unapproved-remote-model' },
       telemetry: { ...initial.telemetry, model: 'Orbital_VLLM_Ultra_Cognition' },
     };
     const migrated = upgradeLegacyVllmModels(legacy);
@@ -164,12 +164,12 @@ describe('vLLM SSH+MCP Hybrid Router (orbital_station -> Lucy_01 fallback)', () 
     });
     assert.equal(blockedForeign.ok, false);
 
-    const blockedGemini = applyVllmHybridPatch(state, {
+    const blockedExternal = applyVllmHybridPatch(state, {
       primary: {
-        vllmModel: 'gemini-4-hydrogen',
+        vllmModel: 'unapproved-remote-model',
       },
     });
-    assert.equal(blockedGemini.ok, false);
+    assert.equal(blockedExternal.ok, false);
 
     const good = applyVllmHybridPatch(state, {
       fallback: {

@@ -1449,7 +1449,7 @@ export function upgradeFleetToBinaryHyperspaceLucySeries(
   const activeEngine = A97_OMEGA_MODEL_ID;
   const activeMcpEndpoint =
     state.vllmHybrid?.primary?.mcpEndpoint &&
-    !/gemini_4_hydrogen|vllm_artymetic/i.test(state.vllmHybrid.primary.mcpEndpoint)
+    !/vllm_artymetic/i.test(state.vllmHybrid.primary.mcpEndpoint)
       ? state.vllmHybrid.primary.mcpEndpoint
       : 'ssh+mcp://mitek_1/omega_97';
   const withMitek = syncMitek1ManifestToState(

@@ -45,10 +45,6 @@ export const OMEGA_97_DISPLAY_NAME = 'Omega 97 (A97-Omega-Relational-Resonance-V
 export const OMEGA_97_ALLOWED_MODELS = A97_OMEGA_ALIASES;
 
 export const BLOCKED_CHAT_ENGINES = [
-  'gemini-4-hydrogen',
-  'gemini-4-neon',
-  'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
   'Orbital_VLLM_Ultra_Cognition',
   'Shadow-Nexus-72B-GPU-CPU-Uncensored-FP8',
   'vllm_artymetic',
@@ -564,6 +560,7 @@ export function runA97OmegaNonStatisticalInference(input: {
     fitnessPct: number;
   };
 }): {
+  unresolved?: boolean;
   responseContent: string;
   telemetry: A97OmegaInferenceTelemetry;
   widget?: ChatRichWidget;
@@ -910,6 +907,7 @@ export function runA97OmegaNonStatisticalInference(input: {
 
   const binaryChoice = extractBinaryChoice(trimmed);
 
+  let unresolved = false;
   let text = '';
 
   if (mathResult && worldTimeInfo) {
@@ -1248,6 +1246,7 @@ export function runA97OmegaNonStatisticalInference(input: {
       `**${binaryChoice.optionA}** daje zwykle bardziej bezpośredni efekt od ręki, podczas gdy **${binaryChoice.optionB}** potrafi lepiej zapracować w dłuższej perspektywie. ` +
       `Gdybyś miał zaufać pierwszemu przeczuciu w tej chwili, ku której stronie bardziej się skłaniasz?`;
   } else if (input.clarifyUnknown) {
+    unresolved = true;
     const topic = extractTopicKeywords(trimmed).filter(t => t.length < 48).slice(-3).join(', ');
     text = topic
       ? `Nie mam wystarczających danych, żeby odpowiedzieć konkretnie na ten temat (${topic}). Możesz podać przykład lub wkleić fragment, który mam przeanalizować?`
@@ -1406,6 +1405,7 @@ export function runA97OmegaNonStatisticalInference(input: {
       lower.includes('tabs'));
 
   return {
+    unresolved,
     responseContent: text,
     telemetry,
     widget: wantsWidget ? widget : undefined,

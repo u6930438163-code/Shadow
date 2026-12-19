@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local stdio. Only shadow_consult contacts the configured Gemini provider.
+// Local stdio. Read-only consultations use built-in A97 and A101.
 import { createInterface } from 'node:readline';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -16,12 +16,12 @@ const schema = { type: 'object', properties: {}, additionalProperties: false };
 const tools = [
   {
     name: 'shadow_consult',
-    description: 'Ask the local Shadow project subagent for a read-only review using Gemini. Sends only the supplied question, optional code excerpt and local Git HEAD. Omit secrets. No automatic changes.',
+    description: 'Ask the local Shadow project subagent for a local A97/A101 response. Optional excerpts are counted, not executed or semantically reviewed. Omit secrets. No automatic changes.',
     inputSchema: { type: 'object', additionalProperties: false, required: ['question'], properties: {
       question: { type: 'string', minLength: 1, maxLength: 8000 },
       excerpt: { type: 'string', maxLength: 64000 },
     } },
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   { name: 'project_status', description: 'Read selected persisted application status. A snapshot is not proof of a live remote connection.', inputSchema: schema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'git_status', description: 'Read current local Git branch, HEAD and working tree status; does not fetch or push.', inputSchema: schema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } },

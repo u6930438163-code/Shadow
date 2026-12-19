@@ -396,7 +396,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
     assert.equal(rootChatRes.replyMessage.subagentMeta?.subagentId, 'aegis2-aistudio-subagent');
     assert.ok(rootChatRes.replyMessage.widgets.some((w) => w.kind === 'terminal'));
 
-    // 3. Natural-language command routed to Gemini Subagent AEGIS-2 (agentId='aegis2', forceTools=true)
+    // 3. Natural-language command routed to local Subagent AEGIS-2 (agentId='aegis2', forceTools=true)
     const llmChatRes = await processNikolaChatMessage(
       rootChatRes.state,
       { text: 'Przeanalizuj strukturę src/App.tsx w tym projekcie' },
@@ -413,11 +413,11 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
             ok: true,
             text: 'Przeanalizowałem src/App.tsx jako Subagent AEGIS-2.',
             latencyMs: 25,
-            modelUsed: 'gemini-4-hydrogen',
+            modelUsed: 'unapproved-remote-model',
             subagentMeta: {
               subagentId: 'aegis2-aistudio-subagent',
               runtime: 'ai-studio-project',
-              model: 'gemini-4-hydrogen',
+              model: 'unapproved-remote-model',
               rounds: 1,
               latencyMs: 25,
               toolCalls: [
@@ -897,14 +897,14 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
           ok: true,
           text: 'Jako AEGIS-2 najbardziej fascynuje mnie w kosmosie to, jak daleko sięga światło dawnych gwiazd.',
           latencyMs: 22,
-          modelUsed: 'gemini-test-dual',
+          modelUsed: 'test-dual',
         };
       }
       return {
         ok: true,
         text: 'Jako Linux_Shadow_SI_VM uwielbiam ciszę nocnego nieba i skalę galaktyk.',
         latencyMs: 19,
-        modelUsed: 'gemini-test-dual',
+        modelUsed: 'test-dual',
       };
     };
     const d1 = await processNikolaChatMessage(
@@ -1025,7 +1025,7 @@ describe('Nikola Interactive Chat Engine (root commands + orbital_station vLLM S
 
     const blockedRes = await processNikolaChatMessage(
       baseState,
-      { text: 'Test zablokowanego modelu', targetAi: 'linux_shadow_si_vm', model: 'gemini-4-hydrogen' },
+      { text: 'Test zablokowanego modelu', targetAi: 'linux_shadow_si_vm', model: 'unapproved-remote-model' },
       { nowIso: '2026-12-09T14:00:02.000Z' }
     );
     assert.equal(blockedRes.ok, false);

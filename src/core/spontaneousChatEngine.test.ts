@@ -43,7 +43,7 @@ test('appends autonomous AI message, increments unread count and autonomous coun
       decisionNote: 'Zechciałam podzielić się krótką refleksją.',
       newMemoryNote: 'Rozmawialiśmy o ciszy i spokoju.',
       nextDelaySeconds: 90,
-      modelUsed: 'gemini-4-hydrogen',
+      modelUsed: 'unapproved-remote-model',
       latencyMs: 320,
       markReadImmediately: false,
     },
