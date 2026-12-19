@@ -11,8 +11,8 @@ export function shadowDialogue(prompt: string, turns: Turn[] = [], infer = runA9
     model: A97_OMEGA_MODEL_ID,
   });
   try {
-    const result = infer({userPrompt:prompt, conversationHistory:history, clarifyUnknown:true});
-    if (!result.unresolved && result.responseContent.trim()) return reply(result.responseContent,false,result.widget);
+    const result = infer({userPrompt:prompt, conversationHistory:history});
+    if (result.responseContent.trim()) return reply(result.responseContent,false,result.widget);
   } catch {
     return reply('Błąd wykonania A97. Nie uruchomiono silnika zastępczego.',false);
   }
