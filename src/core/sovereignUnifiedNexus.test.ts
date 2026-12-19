@@ -127,6 +127,12 @@ describe('Sovereign Unified Nexus (8-Database Federation, Creative Synthesis & H
 
     const tracker = createRuntimeSecurityTracker();
     const posture = buildSecurityPostureReport(state, tracker.metrics);
+    assert.equal(tracker.metrics.dependencyAuditVulnerabilities, null);
+    assert.ok(posture.checklist.some(item => item.detail.includes('Brak wyniku audytu')));
+    const audited = buildSecurityPostureReport(state, {
+      ...tracker.metrics, dependencyAuditPackagesChecked: 20, dependencyAuditVulnerabilities: 0,
+    });
+    assert.equal(audited.scorePct, posture.scorePct + 4);
     assert.ok(posture.scorePct >= 80);
     assert.equal(posture.checklist.length, 6);
 

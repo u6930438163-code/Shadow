@@ -308,9 +308,9 @@ function inspectWorkspaceSecurityEvidence(
     scope: 'application_security',
     severity: 'pass',
     suspiciousNikolaBehavior: false,
-    title: 'Walidacja ścieżek, ochrona renderowania czatu oraz audyt zależności pakietów',
+    title: 'Walidacja ścieżek, ochrona renderowania czatu',
     evidence:
-      'Ścieżki plików są izolowane do katalogu roboczego z blokadą sekretów (.env, *.key, *.pem), renderowanie Markdown blokuje surowy HTML i niebezpieczne schematy linków, a audyt zależności wykazał 0 znanych podatności.',
+      'Ścieżki plików są izolowane do katalogu roboczego z blokadą sekretów (.env, *.key, *.pem), renderowanie Markdown blokuje surowy HTML i niebezpieczne schematy linków. Audyt zależności wymaga osobnego uruchomienia bun audit.',
     remediation:
       'Utrzymano ścisłą walidację wejść, nagłówki ochronne odpowiedzi API oraz pełną izolację kluczy API wyłącznie po stronie serwera.',
     status: 'VERIFIED_PASS',

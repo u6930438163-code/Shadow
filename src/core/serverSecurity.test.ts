@@ -204,13 +204,18 @@ test('verifyAndNormalizeSoleOperator blocks identity impersonation and foreign u
 
 test('applyHardenedSecurityHeaders keeps preview assets iframe-compatible without blocking framing', () => {
   const headers = new Map<string, string>();
+  headers.set('server', 'example');
+  headers.set('x-powered-by', 'Express');
   const mockRes = {
+    removeHeader(k: string) { headers.delete(k.toLowerCase()); },
     setHeader(k: string, v: string) {
       headers.set(k.toLowerCase(), v);
     },
   } as unknown as import('express').Response;
 
   applyHardenedSecurityHeaders(mockRes, { isApi: false, isHttps: true });
+  assert.equal(headers.has('server'), false);
+  assert.equal(headers.has('x-powered-by'), false);
   assert.equal(headers.get('cross-origin-resource-policy'), 'cross-origin');
   assert.equal(headers.get('cross-origin-opener-policy'), 'same-origin-allow-popups');
   const csp = headers.get('content-security-policy') || '';
@@ -224,4 +229,12 @@ test('credential-free bootstrap is restricted to direct loopback requests', () =
   assert.equal(isDirectLoopbackRequest('127.0.0.1', 'localhost:3000', true), false);
   assert.equal(isDirectLoopbackRequest('127.0.0.1', 'preview.run.app', false), false);
   assert.equal(isDirectLoopbackRequest('192.0.2.1', 'localhost:3000', false), false);
+});
+
+test('JSON sanitization accepts the depth limit and rejects deeper objects and arrays', () => {
+  const withinLimit = JSON.parse('['.repeat(24) + '{"ok":1}' + ']'.repeat(24));
+  assert.deepEqual(stripUnsafeObjectKeys(withinLimit), withinLimit);
+  for (const child of [{ nested: withinLimit }, [withinLimit]]) {
+    assert.throws(() => stripUnsafeObjectKeys(child), { name: 'RangeError', status: 400 });
+  }
 });

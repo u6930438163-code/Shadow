@@ -482,9 +482,9 @@ export function buildSecurityPostureReport(
     },
     {
       id: 'sec-db-seals',
-      label: 'Pieczęcie Kryptograficzne HMAC-SHA512 & Łańcuch Dostaw',
+      label: 'Pieczęcie kryptograficzne HMAC-SHA512',
       status: sealedCount >= 6 ? 'VERIFIED' : 'ACTIVE',
-      detail: `${sealedCount} / ${summaries.length} baz z pieczęcią HMAC-SHA512 · 0 znanych podatności (${metrics.dependencyAuditPackagesChecked} pakietów) · Sieć: ${vpnOrAirgap ? 'Double VPN / Air-Gap aktywna' : 'Oczekuje'}.`,
+      detail: `${sealedCount} / ${summaries.length} baz z pieczęcią HMAC-SHA512 · ${metrics.dependencyAuditVulnerabilities === null || metrics.dependencyAuditPackagesChecked <= 0 ? 'Brak wyniku audytu zależności' : `Audyt zależności: ${metrics.dependencyAuditVulnerabilities} podatności w ${metrics.dependencyAuditPackagesChecked} pakietach`} · Sieć: ${vpnOrAirgap ? 'Double VPN / Air-Gap aktywna' : 'Oczekuje'}.`,
     },
   ];
 
@@ -492,7 +492,7 @@ export function buildSecurityPostureReport(
   const sealBonus = Math.round((sealedCount / Math.max(1, summaries.length)) * 12);
   const netBonus = vpnOrAirgap ? 4 : 0;
   const shieldBonus = metrics.antiEavesdropActive ? 4 : 0;
-  const auditBonus = metrics.dependencyAuditVulnerabilities === 0 ? 4 : 0;
+  const auditBonus = metrics.dependencyAuditPackagesChecked > 0 && metrics.dependencyAuditVulnerabilities === 0 ? 4 : 0;
 
   return {
     scorePct: clamp(baseScore + sealBonus + netBonus + shieldBonus + auditBonus, 0, 100),

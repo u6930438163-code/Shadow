@@ -12579,9 +12579,9 @@ async function startServer(): Promise<void> {
           detail: `Ramka ${signedHardwareFrame.frameId} (${targetBus}) podpisana i zweryfikowana; test ataku replay: ${replayDefenseVerified ? 'ZABLOKOWANY' : 'UWAGA'}, test manipulacji HMAC: ${tamperDefenseVerified ? 'ZABLOKOWANY' : 'UWAGA'}.`,
         },
         {
-          phase: '5. Tarcza Serwera & Zależności',
+          phase: '5. Tarcza Serwera',
           status: 'VERIFIED',
-          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket + 0 podatności w ${securityTracker.metrics.dependencyAuditPackagesChecked} pakietach.`,
+          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket · Audyt zależności uruchamiany osobno (bun audit).`,
         },
       ],
       summary: `Super-Misja Subagenta Linux_Shadow_SI_VM zakończona sukcesem (${postureAfter.scorePct}% ochrony, ${totalRecords} rekordów w 8 bazach, Abarkus Gen #${sealedAb.evolution.generation}, mostek ${targetBus} zweryfikowany kryptograficznie).`,
@@ -12628,7 +12628,7 @@ async function startServer(): Promise<void> {
         `- **Formuła Syntezy Abarkusa:** \`${synthesis.abarkusUnifiedFormula}\``,
         `- **Ewolucja:** Abarkus Gen #${sealedAb.evolution.generation} (${sealedAb.evolution.fitnessPct}%), zsynchronizowano Mateusz_1 i ASA/RR.`,
         `- **Mostek Sprzętowy (${targetBus}):** Ramka \`${signedHardwareFrame.frameId}\` zweryfikowana (HMAC-SHA256 + świeży nonce); próba replay: **ZABLOKOWANA**, próba modyfikacji: **ZABLOKOWANA**.`,
-        `- **Poziom Ochrony:** **${postureAfter.scorePct}%** (nagłówki + CSP, limity HTTP/WS, 0 podatności w zależnościach).`,
+        `- **Poziom Ochrony:** **${postureAfter.scorePct}%** (nagłówki + CSP, limity HTTP/WS).`,
       ].join('\n'),
       attachments: [],
       widgets: [],
@@ -13849,18 +13849,16 @@ export function injectQuery(url) {
         return;
       }
 
-      let parsed: unknown;
+      let sanitized: unknown;
       try {
-        parsed = JSON.parse(raw.toString());
+        sanitized = stripUnsafeObjectKeys(JSON.parse(raw.toString()), () => {
+          securityTracker.metrics.prototypePollutionBlocked += 1;
+        });
       } catch {
         securityTracker.metrics.wsInvalidShapeRejected += 1;
         sendWs(ws, { type: 'error', message: 'Nieprawidłowa ramka JSON WebSocket.' });
         return;
       }
-
-      const sanitized = stripUnsafeObjectKeys(parsed, () => {
-        securityTracker.metrics.prototypePollutionBlocked += 1;
-      });
 
       if (!isValidWebSocketClientFrame(sanitized)) {
         securityTracker.metrics.wsInvalidShapeRejected += 1;
