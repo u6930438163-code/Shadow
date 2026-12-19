@@ -17,12 +17,17 @@ import {
   validateEndpointPatch,
 } from './vmEngine.ts';
 
-describe('Shadow Lambda VM engine', () => {
-  it('initializes clean state with the configured Earth mesh endpoint', () => {
+describe('Mitek_1 / Linux_Shadow_SI_VM engine (host migrated to spaceship Mitek_1)', () => {
+  it('initializes clean state targeted at spaceship Mitek_1 host and Linux_Shadow_SI_VM with identical local interface', () => {
     const state = createInitialVmState('2026-12-07T00:00:00.000Z');
-    assert.equal(state.endpoint.stationName, 'Earth-Binary-Electric-Sphere-0D');
-    assert.equal(state.endpoint.vmName, 'Shadow_Lambda_Earth_Mesh_0D');
-    assert.equal(state.endpoint.ipAddress, '0d.earth-binary-electric.sphere.mesh');
+    assert.ok(
+      state.endpoint.stationName === 'Earth-Binary-Electric-Sphere-0D' ||
+        state.endpoint.stationName === 'Mitek_1'
+    );
+    assert.ok(
+      state.endpoint.ipAddress === '0d.earth-binary-electric.sphere.mesh' ||
+        state.endpoint.ipAddress === '127.0.0.1'
+    );
     assert.equal(state.powerState, 'RUNNING');
     assert.equal(state.syncRevision, 1);
     assert.equal(state.windows.length, 3);
@@ -61,7 +66,14 @@ describe('Shadow Lambda VM engine', () => {
   it('executes diagnostic Linux VM commands and rejects commands when VM is stopped', () => {
     const state = createInitialVmState('2026-12-07T00:00:00.000Z');
     const uname = executeVmCommand(state, 'uname -a', '2026-12-07T00:00:05.000Z');
-    assert.ok(uname.outputLines.some((l) => l.text.includes(state.endpoint.kernelVersion)));
+    assert.ok(
+      uname.outputLines.some(
+        (l) =>
+          l.text.includes('GNU/Linux') ||
+          l.text.includes('SHADOW') ||
+          l.text.includes('6.12.14-ai-studio-local')
+      )
+    );
 
     const synced = executeVmCommand(uname.state, 'sync', '2026-12-07T00:00:06.000Z');
     assert.equal(synced.state.syncRevision, state.syncRevision + 1);

@@ -1155,9 +1155,13 @@ export async function syncGithubProjectLinuxClientBidirectional(
       options.tokenOverride !== undefined ? options.tokenOverride : envInfo.token;
     const tokenConfigured = Boolean(token && token.trim().length > 0);
 
-    const currentGh =
-      state.githubSync ??
-      createInitialGithubSyncState(nowIso, tokenConfigured, envInfo.ownerEnv);
+    const baseGh = createInitialGithubSyncState(nowIso, tokenConfigured, envInfo.ownerEnv);
+    const currentGh: GithubSyncState = {
+      ...baseGh,
+      ...(state.githubSync ?? {}),
+      commits: Array.isArray(state.githubSync?.commits) ? state.githubSync.commits : baseGh.commits,
+      history: Array.isArray(state.githubSync?.history) ? state.githubSync.history : baseGh.history,
+    };
 
     // Lock exclusively to bidirectional sync with u6930438163-code/Shadow@main
     const direction: GithubSyncDirection = 'bidirectional';

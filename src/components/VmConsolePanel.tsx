@@ -240,7 +240,7 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 w-full sm:w-auto">
             <button
               type="button"
               data-testid="kernel-modules-toggle-btn"
@@ -324,7 +324,13 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
                 {activeReportRecord.report.reportId}
               </span>
             </div>
-            <div className="text-[11px] text-slate-300">
+            {activeReportRecord.report.outputPreview && (
+              <div className="text-[11px] text-emerald-200 break-words">
+                <span className="text-slate-500">Wynik polecenia:</span>{' '}
+                {activeReportRecord.report.outputPreview}
+              </div>
+            )}
+            <div className="text-[11px] text-slate-300 break-words">
               <span className="text-slate-500">Warstwa / Handler:</span>{' '}
               <span className="text-cyan-300">{activeReportRecord.report.layerLabel}</span> [
               {activeReportRecord.report.handler}]

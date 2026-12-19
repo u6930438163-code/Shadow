@@ -252,7 +252,7 @@ export const LambdaOsViewport3D: React.FC<LambdaOsViewport3DProps> = ({ lambdaOs
     );
     setRendererBadge(isSoftwareGl ? 'WebGL2 · Software Safe' : 'WebGL2 · GPU PBR');
 
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     const initW = Math.max(container.clientWidth, 320);
     const initH = Math.max(container.clientHeight, 260);
     renderer.setSize(initW, initH, false);
@@ -715,7 +715,7 @@ export const LambdaOsViewport3D: React.FC<LambdaOsViewport3DProps> = ({ lambdaOs
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || document.hidden) return;
       const now = performance.now();
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
@@ -868,10 +868,31 @@ export const LambdaOsViewport3D: React.FC<LambdaOsViewport3DProps> = ({ lambdaOs
       afterDraw(tick);
     };
 
-    tick();
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (document.hidden) {
+        if (frameHandle !== null) {
+          cancelAnimationFrame(frameHandle);
+          frameHandle = null;
+        }
+        if (timerHandle !== null) {
+          clearTimeout(timerHandle);
+          timerHandle = null;
+        }
+      } else {
+        lastTs = performance.now();
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (!document.hidden) {
+      tick();
+    }
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (frameHandle !== null) cancelAnimationFrame(frameHandle);
       if (timerHandle !== null) clearTimeout(timerHandle);
       resizeObserver.disconnect();

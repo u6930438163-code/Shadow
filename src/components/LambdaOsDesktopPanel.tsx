@@ -23,7 +23,13 @@ import {
   type LambdaSignalPatch,
 } from '../core/lambdaOsEngine';
 import { LambdaOsViewport3D } from './LambdaOsViewport3D';
-import type { SubagentNikolaStatusPayload, VmTransmissionState } from '../types/transmission';
+import { OmnipointDaemonWidget } from './OmnipointDaemonWidget';
+import { createInitialOmnipointDaemonState } from '../core/omnipresentPointDaemon';
+import type {
+  OmnipointDaemonConfig,
+  SubagentNikolaStatusPayload,
+  VmTransmissionState,
+} from '../types/transmission';
 
 interface LambdaOsDesktopPanelProps {
   state: VmTransmissionState;
@@ -40,6 +46,9 @@ interface LambdaOsDesktopPanelProps {
     action: EarthSphereHostAction,
     options?: { reason?: string }
   ) => Promise<{ ok: boolean; summary?: string; error?: string }>;
+  onTriggerOmnipointPulse?: () => void;
+  onToggleOmnipointDaemon?: (enable?: boolean) => void;
+  onUpdateOmnipointConfig?: (patch: Partial<OmnipointDaemonConfig>) => void;
   onOpenChat: () => void;
   onOpenSubagent: () => void;
   onOpenSecurity: () => void;
@@ -61,6 +70,9 @@ export const LambdaOsDesktopPanel: React.FC<LambdaOsDesktopPanelProps> = ({
   onModulateSignal,
   onExecuteEmergency,
   onConfigureEarthHost,
+  onTriggerOmnipointPulse,
+  onToggleOmnipointDaemon,
+  onUpdateOmnipointConfig,
   onOpenChat,
   onOpenSubagent,
   onOpenSecurity,
@@ -266,6 +278,16 @@ export const LambdaOsDesktopPanel: React.FC<LambdaOsDesktopPanelProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* OMNIPRESENT 0D POINT DAEMON: Autonomous Agent Everywhere in Spacetime */}
+      <section>
+        <OmnipointDaemonWidget
+          daemon={state.omnipointDaemon ?? createInitialOmnipointDaemonState(state.lastSyncedAt)}
+          onTriggerPulse={onTriggerOmnipointPulse || (() => {})}
+          onToggleDaemon={onToggleOmnipointDaemon || (() => {})}
+          onUpdateConfig={onUpdateOmnipointConfig || (() => {})}
+        />
       </section>
 
       {/* TRI-FUSION LAMBDA ARCHITECTURE: 3 Unified Pillars */}

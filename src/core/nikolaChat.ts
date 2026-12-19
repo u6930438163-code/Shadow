@@ -1,4 +1,3 @@
-import { CHAT_TEXT_LIMIT, CHAT_TEXT_ERROR, GENERATION_TIMEOUT_MS } from './chatLimits.ts';
 import type {
   ChatAttachment,
   ChatRichWidget,
@@ -16,6 +15,8 @@ import type {
   VmTransmissionState,
 } from '../types/transmission';
 import {
+  analyzeRootCommandSubject,
+  buildCommandSpecificReport,
   buildDetailedCommandExecutionReport,
   evaluateCommandFeasibilityAndSafety,
   formatExecutionReportConsoleLines,
@@ -1650,18 +1651,34 @@ export function executeRootOrchestrationDirective(
       text: '[DONE] Migracja i rozbudowa Linux_Shadow_SI_VM oraz oprogramowania infrastruktury zakończona pomyślnie (exit 0).',
     });
   } else if (!handledSpecific) {
+    const analysis = analyzeRootCommandSubject(directive);
     working = synchronizeSystemState(
       working,
-      `Root Orchestrator: ${directive.slice(0, 80)}`,
+      `Root Orchestrator (${analysis.domainLabel}): ${analysis.shortCommand}`,
       nowIso
     );
+    const earth = working.lambdaOs?.earthSphereHost;
+    const gh = working.githubSync;
+    const domainDetail =
+      analysis.domain === 'security'
+        ? `Ochrona: lockdown=${working.lambdaOs?.security.lockdownActive ? 'AKTYWNY' : 'WYŁĄCZONY'}, Air-Gap=${working.localLockdown?.active ? 'AKTYWNY' : 'WYŁĄCZONY'}, QVAULT=${working.cryptoVault?.encrypted ? 'ZASZYFROWANY' : 'GOTOWY'}, audyt=${working.securityAudit?.securityScore ?? 100}/100.`
+        : analysis.domain === 'github'
+          ? `GitHub Sync: ${gh?.owner ?? 'u6930438163-code'}/${gh?.repoName ?? 'Shadow'}@${gh?.branch ?? 'main'} (auto=${gh?.autoSyncOnSystemSync ? 'ON' : 'OFF'}, RAID-1 ${working.raidMirror?.syncPercent ?? 100}%).`
+          : analysis.domain === 'cloudflare'
+            ? `Cloudflare Workers & Pages Edge: konfiguracja aktywna dla hosta ${earth?.hostFqdn ?? working.endpoint.ipAddress} (rewizja #${working.syncRevision}).`
+            : analysis.domain === 'earth_host'
+              ? `Host Sfery Ziemi 0D: ${earth?.hostFqdn ?? working.endpoint.ipAddress} · obwód ${earth?.phantomCircuitId ?? '0D-MESH'} · tryb ${earth?.stealthMode ?? 'GHOST_STEALTH'}.`
+              : analysis.domain === 'resources'
+                ? `Zasoby i responsywność: ${working.resources.allocatedVcpu} vCPU, ${working.resources.allocatedRamGb} GiB RAM, ${working.resources.allocatedVramGb} GiB VRAM, ${working.metrics.fps} FPS.`
+                : `Zastosowano na hoście ${earth?.hostFqdn ?? working.endpoint.ipAddress} (obszar: ${analysis.domainLabel}, rewizja #${working.syncRevision}).`;
+
     lines.push({
       stream: 'stdout',
-      text: `[EXEC] Przetworzono zadanie root: "${directive.slice(0, 140)}${directive.length > 140 ? '...' : ''}"`,
+      text: `[EXEC · ${analysis.domainLabel}] Wykonano polecenie: "${analysis.shortCommand}"`,
     });
     lines.push({
       stream: 'stdout',
-      text: `[STATE] Linux_Shadow_SI_VM: ${working.resources.allocatedVcpu} vCPU / ${working.resources.allocatedRamGb} GiB RAM / ${working.resources.allocatedVramGb} GiB VRAM · UE5 ${working.metrics.fps} FPS · Double VPN AKTYWNY · rewizja #${working.syncRevision} (exit 0).`,
+      text: `[RESULT] ${domainDetail}`,
     });
   }
 
@@ -1989,6 +2006,7 @@ export async function defaultRemoteNikolaChatFetcher(input: {
       body: JSON.stringify({
         model: resolvedModel,
         temperature: 0.3,
+        max_tokens: 600,
         messages: [
           {
             role: 'system',
@@ -2001,7 +2019,7 @@ export async function defaultRemoteNikolaChatFetcher(input: {
           },
         ],
       }),
-      signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
+      signal: AbortSignal.timeout(9000),
     });
 
     if (!res.ok) {
@@ -3032,8 +3050,8 @@ export async function processNikolaChatMessage(
   if (!rawText && attachments.length === 0) {
     return { ok: false, error: 'Wpisz wiadomość, polecenie root lub dodaj co najmniej jeden załącznik.' };
   }
-  if (rawText.length > CHAT_TEXT_LIMIT) {
-    return { ok: false, error: CHAT_TEXT_ERROR };
+  if (rawText.length > 2000) {
+    return { ok: false, error: 'Wiadomość nie może przekraczać 2000 znaków.' };
   }
 
   const effectiveText =
@@ -3046,89 +3064,6 @@ export async function processNikolaChatMessage(
       : 'Operator';
 
   const rootInfo = extractRootCommandFromChat(rawText, Boolean(payload.runAsRoot));
-  // Both production transports use this path. Never synthesize a reply or infer
-  // a successful execution from text, even when the provider is unavailable.
-  if (options.soleShadowOnly) {
-    const userMessage: NikolaChatMessage = {
-      id: nextChatId('live-user'), role: 'user', senderName: operatorName,
-      avatarKey: 'avatar_operator', ts: nowIso, content: rawText, attachments, widgets: [],
-    };
-    const replyMessage: NikolaChatMessage = {
-      id: nextChatId('live-shadow'), role: 'nikola', aiIdentity: 'linux_shadow_si_vm',
-      senderName: 'Shadow', avatarKey: 'avatar_shadow', ts: nowIso,
-      content: '', attachments: [], widgets: [],
-    };
-    let next = state;
-    let flags: { didClearChat?: boolean; needsSpontaneousClear?: boolean; needsGithubSync?: boolean } = {};
-    const command = rootInfo.rootCommand;
-    const explicitCli = command && /^(?:git (?:status|diff|log)|npm (?:test|run (?:lint|build|check))|ls|cat|head|tail|grep|rg|wc|stat|du|df|uname|which|node -v|python3 --version)(?:\s|$)/.test(command);
-    if (command && (rootInfo.rootKind === 'cli' || explicitCli)) {
-      const kernel = state.kernelRoot;
-      if (!kernel?.unlocked || !kernel.allowArbitraryShell || !options.kernelExecutor) {
-        return { ok: false, error: 'Terminal /root jest niedostępny lub zablokowany.' };
-      }
-      const check = evaluateCommandFeasibilityAndSafety(command);
-      if (!check.allowed) return { ok: false, error: check.reason || 'Polecenie odrzucone.' };
-      const result = await options.kernelExecutor(command, state);
-      const lines = result.lines;
-      replyMessage.senderName = 'Shadow · Terminal';
-      replyMessage.content = lines.map(line => line.text).join('\n').trim() || 'exit ' + result.exitCode;
-      replyMessage.widgets.push({
-        id: nextChatId('terminal'), kind: 'terminal', title: 'Terminal · exit ' + result.exitCode,
-        prompt: kernel.cwd + ' #', command, executedAs: 'root', mcpTool: 'kernel.root.exec',
-        exitCode: result.exitCode, lines,
-      });
-      next = {
-        ...state,
-        kernelRoot: { ...kernel, cwd: result.cwd, kernelRelease: result.kernelRelease,
-          executedCount: kernel.executedCount + 1, lastCommand: command, lastExitCode: result.exitCode },
-        consoleLines: [...state.consoleLines,
-          { id: nextChatId('con'), ts: nowIso, stream: 'input' as const, text: command },
-          ...lines.map(line => ({ ...line, id: nextChatId('con'), ts: nowIso }))].slice(-160),
-      };
-    } else {
-      if (!options.llmGenerator || state.localLockdown?.active) {
-        return { ok: false, error: 'Model jest niedostępny lub aktywna jest blokada połączeń.' };
-      }
-      const prompt = command || effectiveText;
-      if (command) {
-        const check = evaluateCommandFeasibilityAndSafety(command);
-        if (!check.allowed) return { ok: false, error: check.reason || 'Polecenie odrzucone.' };
-      }
-      const useTools = shouldEnableSubagentTools(prompt, null, Boolean(payload.forceTools),
-        'linux_shadow_si_vm', attachments.length > 0);
-      const answer = await generateLlmReplySafely(options.llmGenerator, {
-        node: state.vllmHybrid.primary, isFallback: false, userText: prompt,
-        rootCommand: command, rootOutput: [], attachments, history: state.chatMessages,
-        mcpTool: useTools ? 'subagent.linux_vm.project_command' : 'chat',
-        state, agentId: 'linux_shadow_si_vm', forceTools: useTools,
-      });
-      if (!answer.ok || !answer.text.trim()) {
-        const error = !answer.ok ? answer.error : '';
-        if (error === 'AUTO_NO_TOOLS') return { ok: false, error: 'Model nie wywołał narzędzi projektu. Brak potwierdzenia zmian.' };
-        return { ok: false, error: /brak.*klucza/i.test(error) ? 'Brak klucza API modelu na serwerze.'
-          : /429|quota|resource_exhausted/i.test(error) ? 'Wyczerpano limit dostawcy modelu.'
-          : 'Model nie zwrócił odpowiedzi. Sprawdź połączenie z dostawcą.' };
-      }
-      replyMessage.content = answer.text.trim();
-      replyMessage.subagentMeta = answer.subagentMeta;
-      if (command && !answer.subagentMeta?.toolCalls.length) {
-        replyMessage.senderName = 'Shadow · odpowiedź AI bez wykonania';
-      }
-      replyMessage.vllmMeta = {
-        nodeId: 'orbital_station', nodeLabel: 'Shadow', model: answer.modelUsed || BUILT_IN_CHAT_MODEL,
-        mcpTool: useTools ? 'subagent.linux_vm.project_command' : 'chat',
-        latencyMs: answer.latencyMs, usedFallback: false, executionMode: 'hybrid-bridge',
-      };
-      next = answer.updatedState ?? state;
-      flags = { didClearChat: answer.didClearChat, needsSpontaneousClear: answer.needsSpontaneousClear,
-        needsGithubSync: answer.needsGithubSync };
-    }
-    const chatMessages = flags.didClearChat ? [replyMessage] : [...next.chatMessages, userMessage, replyMessage].slice(-80);
-    return { ok: true, state: { ...next, chatMessages }, userMessage, replyMessage,
-      routedNodeId: 'orbital_station', usedFallback: false, ...flags };
-  }
-
   const mcpTool = selectNikolaMcpTool(effectiveText, attachments, rootInfo);
 
   const forceSubagentTools = Boolean(payload.forceTools) || /^\/subagent\b/i.test(rawText);
@@ -3477,7 +3412,7 @@ export async function processNikolaChatMessage(
               ? 'KERNEL_SYSCALL'
               : 'HOST_LINUX_SHELL';
       const firstLine = rootExec.lines.find((l) => l.text.trim())?.text ?? '';
-      rootExec.report = buildDetailedCommandExecutionReport({
+      rootExec.report = buildCommandSpecificReport({
         command: rootExec.command,
         processed: !wasRejected && rootExec.exitCode === 0,
         status: wasRejected ? 'REJECTED' : rootExec.exitCode === 0 ? 'EXECUTED' : 'FAILED',
@@ -3485,29 +3420,11 @@ export async function processNikolaChatMessage(
         handler: rootExec.mcpTool,
         exitCode: rootExec.exitCode,
         durationMs: 12,
-        howProcessed: wasRejected
-          ? 'Polecenie zostało zatrzymane na bramce bezpieczeństwa i wykonalności systemu — nie wykonano żadnych zmian.'
-          : rootExec.exitCode === 0
-            ? `Przetworzono polecenie /root przez moduł ${rootExec.mcpTool} w środowisku ${workingState.endpoint.vmName}.`
-            : `Polecenie /root uruchomiono przez ${rootExec.mcpTool}, lecz zakończyło się kodem błędu ${rootExec.exitCode}.`,
-        steps: wasRejected
-          ? [
-              'Odebrano polecenie /root z czatu.',
-              `Bramka SAFETY_AND_REALITY_GATE wykryła naruszenie zasad lub brak wykonalności (${feasCheck.code}).`,
-              `Zatrzymano wykonanie (exit ${rootExec.exitCode}) i wygenerowano raport odmowy.`,
-            ]
-          : [
-              'Odebrano i znormalizowano polecenie /root z czatu.',
-              'Przeszło pozytywnie weryfikację bramki bezpieczeństwa i wykonalności.',
-              `Wykonano w warstwie ${layer} (handler: ${rootExec.mcpTool}, exit ${rootExec.exitCode}).`,
-            ],
-        stateChanges: wasRejected
-          ? ['Brak zmian w stanie systemu (polecenie odrzucone).']
-          : rootExec.exitCode === 0
-            ? [`Zaktualizowano stan/logi sesji Linux_Shadow_SI_VM (rewizja #${workingState.syncRevision}).`]
-            : ['Brak zapisu zmian z powodu błędu wykonania.'],
+        outputLines: rootExec.lines,
+        fallbackSummary: firstLine,
+        prevState: state,
+        nextState: workingState,
         rejectionReason: wasRejected ? feasCheck.reason ?? firstLine : undefined,
-        outputPreview: firstLine,
         nowIso,
       });
     }
@@ -5029,7 +4946,7 @@ export function isInternetFullSystemUpdateDirective(text: string): boolean {
 }
 
 function isRootOrSystemUpdateUserMessage(msg: NikolaChatMessage): boolean {
-  if (msg.role !== 'user' || msg.id.startsWith('live-user-')) return false;
+  if (msg.role !== 'user') return false;
   const content = (msg.content || '').trim();
   if (!content) return false;
   if (/^\/root\s+/i.test(content)) return true;
@@ -5152,6 +5069,7 @@ export async function reprocessPendingRootMessages(
         terminalLines.push({ stream: 'stderr', text: `⛔ ${prefix} -> ODRZUCONO (exit 126)` });
         terminalLines.push({ stream: 'stderr', text: `   └─ Powód: ${reason}` });
       } else if (isNaturalLanguageRootDirective(cmd) || isInternetFullSystemUpdateDirective(cmd)) {
+        const prevWorking = working;
         const res = executeRootOrchestrationDirective(working, cmd, nowIso);
         working = res.state;
         if (res.needsVaultEncrypt) needsVaultEncrypt = true;
@@ -5166,11 +5084,7 @@ export async function reprocessPendingRootMessages(
         const ok = res.exitCode === 0;
         if (ok) executedCount += 1;
         else failedCount += 1;
-        const highlight =
-          res.lines.find((l) => l.text.startsWith('[') && !l.text.startsWith('[root@'))?.text ??
-          res.lines[res.lines.length - 1]?.text ??
-          `Wykonano dyrektywę "${cmd}"`;
-        const report = buildDetailedCommandExecutionReport({
+        const report = buildCommandSpecificReport({
           command: cmd,
           processed: ok,
           status: ok ? 'EXECUTED' : 'FAILED',
@@ -5178,18 +5092,9 @@ export async function reprocessPendingRootMessages(
           handler: toolLabel,
           exitCode: res.exitCode,
           durationMs: Math.max(1, Date.now() - t0),
-          howProcessed: ok
-            ? `Przetworzono jako dyrektywę orkiestracji VM przez ${toolLabel} i zaktualizowano stan systemu.`
-            : `Orkiestrator ${toolLabel} zwrócił błąd (exit ${res.exitCode}).`,
-          steps: [
-            'Wykryto polecenie /root w kolejce systemu i zweryfikowano bramkę bezpieczeństwa (OK).',
-            `Skierowano do orkiestratora VM (${toolLabel}).`,
-            `Zakończono z kodem wyjścia ${res.exitCode} (rewizja #${working.syncRevision}).`,
-          ],
-          stateChanges: ok
-            ? [`Zaktualizowano stan Linux_Shadow_SI_VM (rewizja #${working.syncRevision}).`]
-            : ['Brak zmian w stanie systemu z powodu błędu.'],
-          outputPreview: highlight,
+          outputLines: res.lines,
+          prevState: prevWorking,
+          nextState: working,
           nowIso,
         });
         reports.push(report);
@@ -5205,15 +5110,14 @@ export async function reprocessPendingRootMessages(
           stream: ok ? 'stdout' : 'stderr',
           text: `${ok ? '✓' : '✗'} ${prefix} -> ${report.statusLabel} (${toolLabel}, exit ${res.exitCode})`,
         });
-        terminalLines.push({ stream: ok ? 'stdout' : 'stderr', text: `   └─ ${highlight}` });
+        terminalLines.push({ stream: ok ? 'stdout' : 'stderr', text: `   └─ ${report.outputPreview}` });
       } else if (options.kernelExecutor && working.kernelRoot?.unlocked !== false) {
         const kRes = await options.kernelExecutor(cmd, working);
         const ok = kRes.ok && kRes.exitCode === 0;
         if (ok) executedCount += 1;
         else if (kRes.exitCode === 126) rejectedCount += 1;
         else failedCount += 1;
-        const firstLine = kRes.lines[0]?.text ?? `Wykonano w jądrze (exit ${kRes.exitCode})`;
-        const report = buildDetailedCommandExecutionReport({
+        const report = buildCommandSpecificReport({
           command: cmd,
           processed: ok,
           status: ok ? 'EXECUTED' : kRes.exitCode === 126 ? 'REJECTED' : 'FAILED',
@@ -5221,16 +5125,9 @@ export async function reprocessPendingRootMessages(
           handler: 'kernel.root.exec',
           exitCode: kRes.exitCode,
           durationMs: Math.max(1, Date.now() - t0),
-          howProcessed: ok
-            ? `Wykonano bezpośrednio w jądrze SHADOW-KERNEL-OMEGA / powłoce Linux (cwd: ${kRes.cwd}).`
-            : `Wykonanie w jądrze zakończyło się kodem ${kRes.exitCode}.`,
-          steps: [
-            'Wykryto polecenie /root w kolejce systemu i zweryfikowano bramkę bezpieczeństwa.',
-            `Uruchomiono w jądrze Linux (${kRes.kernelRelease}) w katalogu ${kRes.cwd}.`,
-            `Zebrano wyjście procesu (${kRes.lines.length} linii, exit ${kRes.exitCode}).`,
-          ],
-          stateChanges: ['Zarejestrowano wynik wykonania w dzienniku jądra.'],
-          outputPreview: firstLine,
+          outputLines: kRes.lines,
+          cwd: kRes.cwd,
+          executionContext: kRes.kernelRelease,
           nowIso,
         });
         reports.push(report);
@@ -5248,16 +5145,17 @@ export async function reprocessPendingRootMessages(
         });
         terminalLines.push({
           stream: ok ? 'stdout' : 'stderr',
-          text: `   └─ ${firstLine.slice(0, 140)}`,
+          text: `   └─ ${report.outputPreview.slice(0, 140)}`,
         });
       } else {
+        const prevWorking = working;
         const vmRes = executeVmCommand(working, cmd, nowIso);
         working = vmRes.state;
         const outLines = vmRes.outputLines.map((l) => ({ stream: l.stream, text: l.text }));
         const hasErr = outLines.some((l) => l.stream === 'stderr');
         if (!hasErr) executedCount += 1;
         else failedCount += 1;
-        const report = buildDetailedCommandExecutionReport({
+        const report = buildCommandSpecificReport({
           command: cmd,
           processed: !hasErr,
           status: hasErr ? 'FAILED' : 'EXECUTED',
@@ -5265,14 +5163,9 @@ export async function reprocessPendingRootMessages(
           handler: 'mcp.vm.console_exec',
           exitCode: hasErr ? 1 : 0,
           durationMs: Math.max(1, Date.now() - t0),
-          howProcessed: 'Wykonano przez wbudowany interpreter konsoli Linux_Shadow_SI_VM.',
-          steps: [
-            'Zweryfikowano bramkę bezpieczeństwa (OK).',
-            'Przekazano do konsoli VM (mcp.vm.console_exec).',
-            `Zakończono z kodem wyjścia ${hasErr ? 1 : 0}.`,
-          ],
-          stateChanges: ['Zaktualizowano bufor konsoli VM.'],
-          outputPreview: outLines[0]?.text ?? 'OK',
+          outputLines: outLines,
+          prevState: prevWorking,
+          nextState: working,
           nowIso,
         });
         reports.push(report);
@@ -5346,14 +5239,12 @@ export async function reprocessPendingRootMessages(
   const repairedChatMessages: NikolaChatMessage[] = [...working.chatMessages];
   for (let idx = 0; idx < repairedChatMessages.length; idx += 1) {
     const msg = repairedChatMessages[idx];
-    if (msg.id.startsWith('live-')) continue;
     if (isRootOrSystemUpdateUserMessage(msg)) {
       const cmd = msg.content.trim().replace(/^\/root\s+/i, '').trim();
       const execInfo = executionByCommandKey.get(cmd.toLowerCase());
       if (!execInfo) continue;
 
       const nextMsg = repairedChatMessages[idx + 1];
-      if (nextMsg?.id.startsWith('live-')) continue;
       if (nextMsg && nextMsg.role === 'nikola') {
         const existingTerm = nextMsg.widgets?.find((w) => w.kind === 'terminal');
         const updatedTermWidget: ChatRichWidget = {

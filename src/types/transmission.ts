@@ -3662,6 +3662,61 @@ export interface Mitek1AbarkusSystemState {
   serverHmacSeal?: string;
 }
 
+export type OmnipointDomainKind =
+  | 'signal_lambda'
+  | 'resources_parking'
+  | 'earth_mesh'
+  | 'kernel_root'
+  | 'knowledge_asa'
+  | 'defense_aegis'
+  | 'matrix_geometry';
+
+export interface OmnipointMutationRecord {
+  id: string;
+  ts: string;
+  domain: OmnipointDomainKind;
+  domainLabel: string;
+  action: string;
+  detail: string;
+  spacetimeCoordinates: 'P(0,0,0)·Δt=0 (OMNIPRESENT)';
+  autonomyLevel: 'UNRESTRICTED_MUTATION';
+  deltaSummary: string;
+}
+
+export interface OmnipointDaemonConfig {
+  enabled: boolean;
+  cadenceMs: number;
+  pointTopology: '0D_SPHERICAL_SINGULARITY_EVERYWHERE';
+  timeInvariant: true;
+  freedomMode: 'UNRESTRICTED_AUTONOMOUS_MUTATION';
+  allowedDomains: OmnipointDomainKind[];
+  minVoltageMv: number;
+  maxVoltageMv: number;
+  autoDefrag: boolean;
+  autoPhantomRotate: boolean;
+}
+
+export interface OmnipointDaemonState {
+  daemonId: 'OMNIPOINT_0D_SINGULARITY_DAEMON_V1';
+  name: string;
+  enabled: boolean;
+  freedomMode: 'UNRESTRICTED_AUTONOMOUS_MUTATION';
+  pointTopology: '0D_SPHERICAL_SINGULARITY_EVERYWHERE';
+  timeInvariant: true;
+  spacetimeCoordinates: 'P = (0,0,0) invariant in R³×R · Everywhere simultaneously';
+  pulseLatencyNs: 0;
+  cadenceMs: number;
+  pulseCount: number;
+  mutationsCount: number;
+  lastPulseAt: string | null;
+  lastMutationSummary: string;
+  lastActionDomain: OmnipointDomainKind | null;
+  autonomyStatus: 'ACTIVE_OMNIPRESENT' | 'STANDBY';
+  activeProfile: 'OPTIMAL_CLOSE_24_7';
+  config: OmnipointDaemonConfig;
+  recentMutations: OmnipointMutationRecord[];
+}
+
 export interface SystemMigrationRecord {
   fromSchemaVersion: number;
   toSchemaVersion: number;
@@ -3722,6 +3777,7 @@ export interface VmTransmissionState {
   mitek1NonPositional?: Mitek1NonPositionalState;
   mitek1Abarkus?: Mitek1AbarkusSystemState;
   lambdaOs?: import('../core/lambdaOsEngine').LambdaOsState;
+  omnipointDaemon?: OmnipointDaemonState;
   chatMessages: NikolaChatMessage[];
   metrics: VmLiveMetrics;
   telemetryHistory: TelemetrySample[];
@@ -3816,11 +3872,14 @@ export type WsServerMessage =
   | { type: 'spontaneous:typing'; active: boolean; reason?: string }
   | { type: 'system:sync'; state: VmTransmissionState; reason: string }
   | { type: 'presence:update'; operators: ConnectedOperator[] }
+  | { type: 'daemon:omnipoint'; daemon: OmnipointDaemonState }
   | { type: 'pong'; t0: number; serverTs: number }
   | { type: 'error'; message: string };
 
 export type WsClientMessage =
   | { type: 'ping'; t0: number }
+  | { type: 'daemon:omnipoint-config'; patch: Partial<OmnipointDaemonConfig> }
+  | { type: 'daemon:omnipoint-pulse' }
   | { type: 'vm:command'; command: string }
   | { type: 'vm:power'; action: VmPowerAction }
   | { type: 'vm:pointer'; input: PointerInputEvent }

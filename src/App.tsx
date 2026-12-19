@@ -238,6 +238,29 @@ function AuthenticatedApp() {
     }
   }, [activeView]);
 
+  // Idle background prefetch of all secondary view chunks for instant 0ms tab switching
+  useEffect(() => {
+    const warmChunks = () => {
+      prefetchViewChunk('security');
+      prefetchViewChunk('subagent');
+      prefetchViewChunk('console');
+      prefetchViewChunk('connection');
+      void loadCommandPaletteModal();
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(warmChunks, { timeout: 1200 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') win.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(warmChunks, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const highFreqTelemetry = activeView === 'console' || activeView === 'connection';
 
   const {
@@ -307,6 +330,9 @@ function AuthenticatedApp() {
     modulateLambdaOsSignal,
     executeLambdaOsEmergency,
     configureEarthSphereHost,
+    triggerOmnipointPulse,
+    toggleOmnipointDaemon,
+    updateOmnipointConfig,
   } = useLiveTransmission({ highFreqTelemetry });
 
   const lambdaOs = useMemo(
@@ -507,6 +533,14 @@ function AuthenticatedApp() {
         onSelect: () => void configureEarthSphereHost('rotate_phantom_circuit'),
       },
       {
+        id: 'act-omnipoint-pulse',
+        label: 'Wymuś impuls demona punktu 0D (Linux_Shadow_SI_VM)',
+        description: 'Autonomiczna mutacja parametrów czasoprzestrzennych P(0,0,0) bez blokad',
+        group: 'Akcje systemu',
+        icon: 'sync',
+        onSelect: () => triggerOmnipointPulse(),
+      },
+      {
         id: 'act-sync',
         label: 'Synchronizuj system teraz',
         description: 'Pełna synchronizacja stanu, RAID-1 i manifestu Shadow-λ OS',
@@ -520,6 +554,7 @@ function AuthenticatedApp() {
       executeLambdaOsEmergency,
       handleSelectView,
       migrateLambdaOs,
+      triggerOmnipointPulse,
       triggerSync,
       zeroTrustLockdown,
     ]
@@ -712,6 +747,16 @@ function AuthenticatedApp() {
                 <span className="text-zinc-300 whitespace-nowrap">
                   {lambdaOs.signal.voltageMv} mV · {lambdaOs.signal.frequencyThz.toFixed(2)} THz
                 </span>
+                <span className="text-zinc-700">·</span>
+                <button
+                  type="button"
+                  onClick={() => handleSelectView('lambda_os')}
+                  title="Demon Punktu 0D: P(0,0,0) invariant wszędzie i niezależnie od czasu. Kliknij aby przejść do panelu."
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-cyan-500/30 bg-cyan-950/40 text-[11px] text-cyan-300 hover:border-cyan-400/80 transition-colors cursor-pointer"
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${state.omnipointDaemon?.enabled !== false ? 'bg-cyan-400 animate-ping' : 'bg-slate-500'}`} />
+                  <span>0D DEMON {state.omnipointDaemon?.enabled !== false ? 'AKTYWNY' : 'STANDBY'}</span>
+                </button>
               </div>
             </div>
 
@@ -990,6 +1035,9 @@ function AuthenticatedApp() {
               onModulateSignal={modulateLambdaOsSignal}
               onExecuteEmergency={executeLambdaOsEmergency}
               onConfigureEarthHost={configureEarthSphereHost}
+              onTriggerOmnipointPulse={triggerOmnipointPulse}
+              onToggleOmnipointDaemon={toggleOmnipointDaemon}
+              onUpdateOmnipointConfig={updateOmnipointConfig}
               onOpenChat={() => handleSelectView('chat')}
               onOpenSubagent={() => handleSelectView('subagent')}
               onOpenSecurity={() => handleSelectView('security')}

@@ -155,3 +155,39 @@ test('reprocessPendingRootMessages processes all root commands and builds detail
   assert.equal(batchWidget.executionReport?.processed, false);
   assert.equal(batchWidget.executionReport?.status, 'REJECTED');
 });
+
+test('distinct /root commands generate unique command-specific reports without generic station/fleet templates', async () => {
+  const state = createInitialVmState('2026-12-19T13:00:00.000Z');
+
+  const secRes = await executeUniversalShadowKernelCommand('/root sprawdź zabezpieczenia i lockdown', state);
+  const cfRes = await executeUniversalShadowKernelCommand('/root sprawdź status cloudflare workers', state);
+  const ramRes = await executeUniversalShadowKernelCommand('/root zoptymalizuj pamięć RAM i responsywność', state);
+  const mathRes = await executeUniversalShadowKernelCommand('/root calc 42 * 7', state);
+
+  assert.equal(secRes.ok, true);
+  assert.equal(cfRes.ok, true);
+  assert.equal(ramRes.ok, true);
+  assert.equal(mathRes.ok, true);
+
+  // Each report must be unique and specifically reference the user's command & domain
+  assert.notEqual(secRes.report.howProcessed, cfRes.report.howProcessed);
+  assert.notEqual(cfRes.report.howProcessed, ramRes.report.howProcessed);
+  assert.ok(secRes.report.howProcessed.includes('sprawdź zabezpieczenia i lockdown'));
+  assert.ok(cfRes.report.howProcessed.includes('sprawdź status cloudflare workers'));
+  assert.ok(ramRes.report.howProcessed.includes('zoptymalizuj pamięć RAM i responsywność'));
+  assert.ok(mathRes.report.outputPreview.includes('294'));
+
+  // Non-fleet commands must NOT dump unrelated Orbital Station / Fleet Sol template boilerplate
+  const secText = secRes.lines.map((l) => l.text).join('\n');
+  const cfText = cfRes.lines.map((l) => l.text).join('\n');
+  assert.ok(!secText.includes('Status jednostek i stacji we Flocie Sol'));
+  assert.ok(!cfText.includes('Status jednostek i stacji we Flocie Sol'));
+  assert.ok(cfText.includes('Cloudflare Workers & Pages'));
+
+  // Markdown & Console formatters must prominently display Wynik polecenia
+  const md = formatExecutionReportMarkdown(mathRes.report);
+  assert.ok(md.includes('**Wynik polecenia:**'));
+  assert.ok(md.includes('294'));
+  const consoleLines = formatExecutionReportConsoleLines(mathRes.report);
+  assert.ok(consoleLines.some((l) => l.text.includes('Wynik polecenia') && l.text.includes('294')));
+});

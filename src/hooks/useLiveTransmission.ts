@@ -21,6 +21,7 @@ import {
   setOperatorShieldSession,
   shieldFetch,
 } from '../core/clientShieldSession';
+import { useOmnipresentPointDaemon } from './useOmnipresentPointDaemon';
 import type {
   EarthSphereHostAction,
   LambdaEmergencyProcedureId,
@@ -53,6 +54,9 @@ import type {
   Mitek1Np10EvaluationResult,
   Mitek1SubsystemId,
   MitekAsaEvolutionState,
+  OmnipointDaemonConfig,
+  OmnipointDaemonState,
+  OmnipointMutationRecord,
   PointerInputEvent,
   SpontaneousChatState,
   StateMatrixSigmaState,
@@ -488,6 +492,11 @@ export interface LiveTransmissionApi {
     action: EarthSphereHostAction,
     options?: { reason?: string }
   ) => Promise<{ ok: boolean; summary?: string; error?: string }>;
+  omnipointDaemon: OmnipointDaemonState;
+  triggerOmnipointPulse: () => void;
+  toggleOmnipointDaemon: (enable?: boolean) => void;
+  updateOmnipointConfig: (patch: Partial<OmnipointDaemonConfig>) => void;
+  recentOmnipointMutations: OmnipointMutationRecord[];
 }
 
 function buildWsUrl(): string {
@@ -961,6 +970,12 @@ export function useLiveTransmission(
             lastPresenceSigRef.current = pSig;
             startTransition(() => {
               setState((prev) => ({ ...prev, operators: msg.operators }));
+            });
+            break;
+          }
+          case 'daemon:omnipoint': {
+            startTransition(() => {
+              setState((prev) => ({ ...prev, omnipointDaemon: msg.daemon }));
             });
             break;
           }
@@ -3846,6 +3861,12 @@ export function useLiveTransmission(
     [flashNotice]
   );
 
+  const omnipoint = useOmnipresentPointDaemon({
+    state,
+    updateState: setState,
+    sendWsMessage,
+  });
+
   return {
     state,
     clientId,
@@ -3967,5 +3988,10 @@ export function useLiveTransmission(
     modulateLambdaOsSignal,
     executeLambdaOsEmergency,
     configureEarthSphereHost,
+    omnipointDaemon: omnipoint.daemon,
+    triggerOmnipointPulse: omnipoint.triggerPulse,
+    toggleOmnipointDaemon: omnipoint.toggleDaemon,
+    updateOmnipointConfig: omnipoint.updateConfig,
+    recentOmnipointMutations: omnipoint.recentMutations,
   };
 }

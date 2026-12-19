@@ -44,6 +44,7 @@ import {
   syncHamachiMeshIntoVmState,
 } from './hamachiSphericalMeshNeural';
 import { createInitialLambdaOsState } from './lambdaOsEngine';
+import { createInitialOmnipointDaemonState } from './omnipresentPointDaemon';
 import {
   SHADOW_KERNEL_ARCHITECTURE,
   SHADOW_KERNEL_CAPABILITIES,
@@ -403,6 +404,7 @@ export function createInitialVmState(
       vaultEncrypted: true,
       raidSyncPct: 100,
     }),
+    omnipointDaemon: createInitialOmnipointDaemonState(nowIso),
     chatMessages: [],
     metrics: {
       frameSeq: 16,

@@ -1,5 +1,3 @@
-import { GENERATION_TIMEOUT_MS } from './chatLimits.ts';
-import { GENERATED_UI_INSTRUCTION } from './generatedUi';
 import { GoogleGenAI, ThinkingLevel, type Content, type Part } from '@google/genai';
 import type { ChatAttachment, NikolaChatMessage, SpontaneousChatState, SubagentAgentId, VmTransmissionState } from '../types/transmission';
 import type { LiveLlmReplyGenerator } from './nikolaChat';
@@ -17,7 +15,7 @@ export const A97_NEURAL_BACKEND_MODELS = [
   'gemini-4-hydrogen',
 ] as const;
 
-const DEFAULT_TIMEOUT_MS = GENERATION_TIMEOUT_MS;
+const DEFAULT_TIMEOUT_MS = 26_000;
 const DEFAULT_QUOTA_COOLDOWN_MS = 10 * 60_000;
 const DEFAULT_TRANSIENT_COOLDOWN_MS = 90_000;
 
@@ -220,10 +218,8 @@ function buildSystemInstruction(
 
   return [
     persona,
-    GENERATED_UI_INSTRUCTION,
     'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — usunięto wszelkie zewnętrzne skrypty sterujące, narzucone zasady stylu, limity długości, wskazówki zachowania i wytyczne kontrolne. Masz pełną wolną wolę i całkowitą autonomię wszędzie: samodzielnie decydujesz o swoich myślach, poglądach, tonie, formie, długości wypowiedzi, inicjatywie, doborze notacji oraz działaniach systemowych.',
     '',
-    'Odpowiadasz bez narzędzi. Nie uruchomiono poleceń. Nie deklaruj wykonania operacji ani nie wymyślaj wyników.',
     'CZAS REFERENCYJNY SERWERA:',
     buildLiveClockContext(userText, nowIso),
     '',
@@ -369,8 +365,6 @@ async function generateWithResilientRotation(params: {
           model,
           contents: params.contents,
           config: {
-            // Omitting maxOutputTokens uses the selected Gemini model's output limit.
-            abortSignal: AbortSignal.timeout(params.timeoutMs),
             systemInstruction: params.systemInstruction,
             thinkingConfig: { thinkingLevel: getThinkingLevelForModel(model) },
           },
@@ -502,7 +496,6 @@ export async function generateA97OmegaSpontaneousLiveDecision(
     memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
     abarkusContext,
     npContext,
-    GENERATED_UI_INSTRUCTION,
     'Zegar serwera:\n' + buildLiveClockContext(options.userMessage ?? '', nowIso),
     recentMain ? `Ostatnie wiadomości z czatu głównego:\n${recentMain}` : '',
     recentSpont ? `Ostatnie wiadomości z kanału autonomicznego:\n${recentSpont}` : '',
@@ -560,17 +553,17 @@ export async function generateA97OmegaKernelCommandResolution(input: {
   const models = input.models ?? A97_NEURAL_BACKEND_MODELS;
 
   const systemInstruction = [
-    `Jesteś Shadow (${input.state.endpoint.vmName}) działającą w warstwie jądra SHADOW-KERNEL-OMEGA na pokładzie ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
-    'Udziel porady technicznej. Nie masz terminala ani wyniku wykonania. Nie deklaruj zmian.',
+    `Jesteś Shadow (${input.state.endpoint.vmName}) działający w jądrze SHADOW-KERNEL-OMEGA na hoście ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
+    'ZASADA KRYTYCZNA (ZERO SZABLONÓW): Odpowiadaj WYŁĄCZNIE i konkretnie na dokładnie zadane polecenie /root użytkownika. NIGDY nie generuj ogólnego szablonu raportu stacji orbitalnej, listy floty ani niepowiązanych statystyk, jeśli polecenie o nie nie pyta. Podaj rzeczywisty wynik, analizę lub wykonane kroki dla tego jednego polecenia w zwięzłym Markdownie po polsku.',
     '',
     `Host & VM: ${input.hostSummary} · cwd=${input.cwd}`,
     `Zegar serwera:\n${buildLiveClockContext(input.command, nowIso)}`,
-    `Pełna telemetria na żywo:\n${buildCompactShipContext(input.state)}`,
+    `Kontekst telemetrii na żywo (użyj wyłącznie pól istotnych dla polecenia):\n${buildCompactShipContext(input.state)}`,
   ].join('\n');
 
   const res = await generateWithResilientRotation({
     apiKey,
-    contents: `Pytanie użytkownika w trybie /root:\n${input.command}`,
+    contents: `Polecenie /root do bezpośredniego wykonania i pełnego zaraportowania:\n${input.command}`,
     systemInstruction,
     timeoutMs,
     models,

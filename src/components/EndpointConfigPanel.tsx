@@ -424,7 +424,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
         {/* Configuration Form + RAID-1 1:1 Mirror Summary */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form onSubmit={handleSaveGithubConfig} className="lg:col-span-7 space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div className="space-y-1">
                 <label
                   htmlFor="gh-repo-name-input"
