@@ -1,3 +1,4 @@
+import { CHAT_TEXT_LIMIT } from '../core/chatLimits.ts';
 import React, { useEffect, useRef, useState } from 'react';
 import { shieldFetch } from '../core/clientShieldSession';
 import { MAX_DOCUMENT_CHARS, MAX_NOTE_CHARS, MAX_NOTES, MAX_TURNS, OPENAI_MEMORY_KEY, normalizeOpenAiNotes, parseOpenAiNotes, sanitizeOpenAiHistory, type ChatTurn } from '../core/openAiChatMemory';
@@ -124,7 +125,7 @@ export function OpenAiChatTools() {
           {Object.entries(labels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select></label>
         {mode !== 'transcribe' && <label className="block">{mode === 'vision' ? 'Pytanie o obraz (opcjonalne)' : mode === 'document' ? 'Pytanie o dokument (opcjonalne)' : 'Treść'}
-          <textarea className="mt-1 block w-full rounded border border-zinc-700 bg-zinc-900 p-2" rows={2} value={prompt} required={mode !== 'vision' && mode !== 'document'} maxLength={mode === 'speech' ? 4000 : 8000} disabled={busy} onChange={event => setPrompt(event.target.value)} />
+          <textarea className="mt-1 block w-full rounded border border-zinc-700 bg-zinc-900 p-2" rows={2} value={prompt} required={mode !== 'vision' && mode !== 'document'} maxLength={mode === 'speech' ? 4000 : mode === 'image' ? 8000 : CHAT_TEXT_LIMIT} disabled={busy} onChange={event => setPrompt(event.target.value)} />
         </label>}
         {fileMode && <label className="block">{mode === 'vision' ? 'Obraz PNG, JPEG lub WebP (do 5 MiB)' : mode === 'document' ? 'Dokument tekstowy TXT, MD, CSV lub JSON (do 24 tys. znaków)' : 'Nagranie MP3, WAV, M4A lub WebM (do 5 MiB)'}
           <input key={mode} className="mt-1 block w-full" type="file" required disabled={busy} accept={mode === 'vision' ? '.png,.jpeg,.jpg,.webp' : mode === 'document' ? '.txt,.md,.csv,.json' : '.mp3,.wav,.m4a,.webm'} onChange={event => {

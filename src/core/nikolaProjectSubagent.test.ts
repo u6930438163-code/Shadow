@@ -1296,6 +1296,7 @@ describe('Nikola AI Studio Project Subagent Tools & Security Boundaries', () => 
           if (calls.length === 1) {
             assert.equal(args.model, 'gemini-3.5-flash-lite');
             assert.ok(args.config?.systemInstruction?.includes('Linux_Shadow_SI_VM'));
+            assert.ok(args.config?.systemInstruction?.includes('```shadow-ui'));
             assert.ok(Array.isArray(args.config?.tools) && args.config.tools.length === 1);
             return {
               functionCalls: [

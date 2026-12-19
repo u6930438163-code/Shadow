@@ -1,3 +1,5 @@
+import { GENERATED_UI_INSTRUCTION } from './generatedUi';
+import { CHAT_TEXT_LIMIT, CHAT_TEXT_ERROR } from './chatLimits.ts';
 /**
  * Shadow-λ OS · Cloudflare Workers & Pages Functions Pure Edge Runtime
  *
@@ -241,8 +243,9 @@ async function readSafeJsonBody(
   request: Request
 ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_JSON_BODY_BYTES) {
-    return { ok: false, status: 413, error: 'Przekroczono maksymalny rozmiar żądania (256 KB).' };
+  const chat = /^\/api\/(?:chat(?:\/send)?|subagent\/(?:shadow\/)?execute)\/?$/.test(new URL(request.url).pathname);
+  if (encoder.encode(raw).byteLength > (chat ? 6 * 1024 * 1024 : MAX_JSON_BODY_BYTES)) {
+    return { ok: false, status: 413, error: 'Przekroczono maksymalny rozmiar żądania.' };
   }
   if (!raw.trim()) {
     return { ok: true, data: {} };
@@ -436,12 +439,12 @@ async function callEdgeGeminiReply(
         },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: systemContext }],
+            parts: [{ text: systemContext + '\n' + GENERATED_UI_INSTRUCTION }],
           },
           contents: [
             {
               role: 'user',
-              parts: [{ text: prompt.slice(0, 4000) }],
+              parts: [{ text: prompt }],
             },
           ],
         }),
@@ -1026,7 +1029,8 @@ export async function handleCloudflareApiRequest(
   if ((pathname === '/api/chat' || pathname === '/api/chat/send') && method === 'POST') {
     const parsed = await readSafeJsonBody(request);
     if (!parsed.ok) return edgeJson({ ok: false, error: parsed.error }, parsed.status);
-    const text = typeof parsed.data.text === 'string' ? parsed.data.text.trim().slice(0, 4000) : '';
+    const text = typeof parsed.data.text === 'string' ? parsed.data.text.trim() : '';
+    if (text.length > CHAT_TEXT_LIMIT) return edgeJson({ ok: false, error: CHAT_TEXT_ERROR }, 413);
     if (!text) return edgeJson({ ok: false, error: 'Wiadomość nie może być pusta.' }, 400);
 
     const nowIso = new Date().toISOString();
@@ -1051,6 +1055,7 @@ export async function handleCloudflareApiRequest(
       senderName: 'Mateusz Mitek',
       content: text,
       text,
+      attachments: [], widgets: [], avatarKey: 'avatar_operator',
       ts: nowIso,
       timestamp: nowIso,
     };
@@ -1075,6 +1080,7 @@ export async function handleCloudflareApiRequest(
       aiIdentity: 'linux_shadow_si_vm' as const,
       content: aiText,
       text: aiText,
+      attachments: [], widgets: [], avatarKey: 'avatar_shadow',
       ts: aiNowIso,
       timestamp: aiNowIso,
     };
@@ -1127,7 +1133,8 @@ export async function handleCloudflareApiRequest(
   ) {
     const parsed = await readSafeJsonBody(request);
     if (!parsed.ok) return edgeJson({ ok: false, error: parsed.error }, parsed.status);
-    const command = typeof parsed.data.command === 'string' ? parsed.data.command.trim().slice(0, 500) : '';
+    const command = typeof parsed.data.command === 'string' ? parsed.data.command.trim() : '';
+    if (command.length > CHAT_TEXT_LIMIT) return edgeJson({ ok: false, error: CHAT_TEXT_ERROR }, 413);
     if (!command) return edgeJson({ ok: false, error: 'Podaj polecenie dla Subagenta Shadow.' }, 400);
 
     const lower = command.toLowerCase();

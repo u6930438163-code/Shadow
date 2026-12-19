@@ -487,7 +487,7 @@ export async function executeOpenAiChatCompletion(
       messages: OpenAiChatMessage[];
       model: string;
       temperature: number;
-      maxTokens: number;
+      maxTokens?: number;
     }) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
   } = {}
 ): Promise<
@@ -548,8 +548,8 @@ export async function executeOpenAiChatCompletion(
       : 0.65;
   const maxTokens =
     typeof req.max_tokens === 'number' && Number.isFinite(req.max_tokens)
-      ? Math.min(32768, Math.max(16, Math.round(req.max_tokens)))
-      : 1024;
+      ? Math.max(1, Math.floor(req.max_tokens))
+      : undefined;
 
   const systemPrompt = buildUncensoredGpuCpuSystemPrompt(state);
   let replyText = '';

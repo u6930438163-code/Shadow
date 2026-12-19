@@ -1,3 +1,5 @@
+import { GENERATION_TIMEOUT_MS } from './chatLimits.ts';
+import { GENERATED_UI_INSTRUCTION } from './generatedUi';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -4942,13 +4944,14 @@ export async function runNikolaProjectSubagent(
     activeAgentId,
     hasAttachments
   );
-  const systemInstruction =
+  const agentInstruction =
     activeAgentId === 'aegis2'
       ? buildAegis2SubagentSystemInstruction(workingState, enableTools)
       : activeAgentId === 'linux_shadow_si_vm'
         ? buildLinuxVmRhythmSystemInstruction(workingState, enableTools)
         : buildSubagentSystemInstruction(workingState, input.isFallback, enableTools);
 
+  const systemInstruction = [agentInstruction, GENERATED_UI_INSTRUCTION].join('\n');
   const contents: Content[] = [];
   const filteredHistory = input.history
     .filter((entry) => entry.id !== 'nikola-welcome-1' && entry.id !== 'aegis2-welcome-1')
@@ -5060,7 +5063,7 @@ export async function runNikolaProjectSubagent(
     try {
       for (let round = 1; round <= maxRoundsForTurn; round += 1) {
         rounds = round;
-        const subagentTimeoutMs = hasAttachments ? 28_000 : enableTools ? 22_000 : 18_000;
+        const subagentTimeoutMs = GENERATION_TIMEOUT_MS;
         let response;
         try {
           response = await input.ai.models.generateContent({
@@ -5192,7 +5195,7 @@ export async function runNikolaProjectSubagent(
           contents: conversation,
           config: {
             systemInstruction,
-            abortSignal: AbortSignal.timeout(20_000),
+            abortSignal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
             ...(attempt.thinkingLevel
               ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
               : {}),

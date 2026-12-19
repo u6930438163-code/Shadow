@@ -131,3 +131,24 @@ test('live /root returns the exact terminal result once and sync cannot replay i
   assert.equal(calls, 1);
   assert.deepEqual(batch.state.chatMessages, result.state.chatMessages);
 });
+
+test('Shadow preserves a million-character HTTP prompt and the full interactive answer', async () => {
+  const { CHAT_TEXT_LIMIT } = await import('./chatLimits');
+  const { parseGeneratedUi } = await import('./generatedUi');
+  const state = createInitialVmState();
+  const text = 'a'.repeat(CHAT_TEXT_LIMIT - 5) + 'żółć!';
+  const output = 'b'.repeat(150000) + '\n```shadow-ui\n{"kind":"checklist","items":["Koniec"]}\n```';
+  let calls = 0;
+  const options = { soleShadowOnly: true, llmGenerator: async (input: {userText: string}) => {
+    calls++;
+    assert.equal(input.userText, text);
+    return { ok: true as const, text: output, latencyMs: 1 };
+  }};
+  const result = await processNikolaChatMessage(state, { text }, options);
+  assert.ok(result.ok);
+  assert.equal(result.userMessage.content, text);
+  assert.equal(result.replyMessage.content, output);
+  assert.equal(parseGeneratedUi(result.replyMessage.content).widgets[0].items[0], 'Koniec');
+  assert.equal((await processNikolaChatMessage(state, { text: text + 'x' }, options)).ok, false);
+  assert.equal(calls, 1);
+});

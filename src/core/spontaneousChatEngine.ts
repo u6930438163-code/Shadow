@@ -247,7 +247,7 @@ export function appendUserSpontaneousMessage(
   rawText: string,
   nowIso = new Date().toISOString()
 ): { state: SpontaneousChatState; message: SpontaneousChatMessage } {
-  const content = rawText.trim().slice(0, 4000);
+  const content = rawText.trim();
   const message: SpontaneousChatMessage = {
     id: `spont-u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     sender: 'user',
@@ -294,7 +294,7 @@ export function appendAiSpontaneousMessage(
     id: `spont-ai-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     sender: 'ai',
     origin: input.origin,
-    content: input.content.trim().slice(0, 4000),
+    content: input.content.trim(),
     ts: nowIso,
     mood: input.mood?.trim().slice(0, 40) || undefined,
     topic: input.topic?.trim().slice(0, 80) || undefined,

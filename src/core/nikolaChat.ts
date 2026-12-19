@@ -1,3 +1,4 @@
+import { CHAT_TEXT_LIMIT, CHAT_TEXT_ERROR, GENERATION_TIMEOUT_MS } from './chatLimits.ts';
 import type {
   ChatAttachment,
   ChatRichWidget,
@@ -1988,7 +1989,6 @@ export async function defaultRemoteNikolaChatFetcher(input: {
       body: JSON.stringify({
         model: resolvedModel,
         temperature: 0.3,
-        max_tokens: 600,
         messages: [
           {
             role: 'system',
@@ -2001,7 +2001,7 @@ export async function defaultRemoteNikolaChatFetcher(input: {
           },
         ],
       }),
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
     });
 
     if (!res.ok) {
@@ -3032,8 +3032,8 @@ export async function processNikolaChatMessage(
   if (!rawText && attachments.length === 0) {
     return { ok: false, error: 'Wpisz wiadomość, polecenie root lub dodaj co najmniej jeden załącznik.' };
   }
-  if (rawText.length > 2000) {
-    return { ok: false, error: 'Wiadomość nie może przekraczać 2000 znaków.' };
+  if (rawText.length > CHAT_TEXT_LIMIT) {
+    return { ok: false, error: CHAT_TEXT_ERROR };
   }
 
   const effectiveText =

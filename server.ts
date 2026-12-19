@@ -1,3 +1,4 @@
+import { CHAT_TEXT_LIMIT, CHAT_TEXT_ERROR, GENERATION_TIMEOUT_MS } from './src/core/chatLimits.ts';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -6000,7 +6001,7 @@ async function startServer(): Promise<void> {
       if (!url || !url.startsWith('https://') || !isLocalOperationPermitted(vmState) ||
           !(await isSafeRemoteServerUrl(url))) return unavailable;
       const response = await fetch(url.replace(/\/$/, '') + '/v1/chat/completions', {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
         headers: { 'Content-Type': 'application/json',
           ...(env.orbitalVllmApiKey ? { Authorization: 'Bearer ' + env.orbitalVllmApiKey } : {}) },
         body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, stream: false }),
@@ -6780,8 +6781,8 @@ async function startServer(): Promise<void> {
     lastUserChatActivityMs = Date.now();
     const background = typeof payload.text === 'string' && /^\/auto\s+\S/i.test(payload.text.trim());
     if (background) {
-      if (payload.text.trim().length > 2000) {
-        res.status(400).json({ ok: false, error: 'Zadanie /auto może mieć do 2000 znaków.' });
+      if (payload.text.trim().length > CHAT_TEXT_LIMIT) {
+        res.status(400).json({ ok: false, error: CHAT_TEXT_ERROR });
         return;
       }
       if (!vmState.linuxVmAutonomy?.enabled || vmState.linuxVmAutonomy.mode === 'MANUAL' ||
@@ -12703,8 +12704,8 @@ async function startServer(): Promise<void> {
       res.status(400).json({ ok: false, error: 'Wiadomość nie może być pusta.' });
       return;
     }
-    if (rawText.length > 4000) {
-      res.status(400).json({ ok: false, error: 'Wiadomość jest zbyt długa (maks. 4000 znaków).' });
+    if (rawText.length > CHAT_TEXT_LIMIT) {
+      res.status(400).json({ ok: false, error: CHAT_TEXT_ERROR });
       return;
     }
 

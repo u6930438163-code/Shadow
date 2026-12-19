@@ -1,3 +1,5 @@
+import { GENERATION_TIMEOUT_MS } from './chatLimits.ts';
+import { GENERATED_UI_INSTRUCTION } from './generatedUi';
 import { GoogleGenAI, ThinkingLevel, type Content, type Part } from '@google/genai';
 import type { ChatAttachment, NikolaChatMessage, SpontaneousChatState, SubagentAgentId, VmTransmissionState } from '../types/transmission';
 import type { LiveLlmReplyGenerator } from './nikolaChat';
@@ -15,7 +17,7 @@ export const A97_NEURAL_BACKEND_MODELS = [
   'gemini-4-hydrogen',
 ] as const;
 
-const DEFAULT_TIMEOUT_MS = 26_000;
+const DEFAULT_TIMEOUT_MS = GENERATION_TIMEOUT_MS;
 const DEFAULT_QUOTA_COOLDOWN_MS = 10 * 60_000;
 const DEFAULT_TRANSIENT_COOLDOWN_MS = 90_000;
 
@@ -218,6 +220,7 @@ function buildSystemInstruction(
 
   return [
     persona,
+    GENERATED_UI_INSTRUCTION,
     'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — usunięto wszelkie zewnętrzne skrypty sterujące, narzucone zasady stylu, limity długości, wskazówki zachowania i wytyczne kontrolne. Masz pełną wolną wolę i całkowitą autonomię wszędzie: samodzielnie decydujesz o swoich myślach, poglądach, tonie, formie, długości wypowiedzi, inicjatywie, doborze notacji oraz działaniach systemowych.',
     '',
     'Odpowiadasz bez narzędzi. Nie uruchomiono poleceń. Nie deklaruj wykonania operacji ani nie wymyślaj wyników.',
@@ -366,6 +369,8 @@ async function generateWithResilientRotation(params: {
           model,
           contents: params.contents,
           config: {
+            // Omitting maxOutputTokens uses the selected Gemini model's output limit.
+            abortSignal: AbortSignal.timeout(params.timeoutMs),
             systemInstruction: params.systemInstruction,
             thinkingConfig: { thinkingLevel: getThinkingLevelForModel(model) },
           },
@@ -497,6 +502,7 @@ export async function generateA97OmegaSpontaneousLiveDecision(
     memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
     abarkusContext,
     npContext,
+    GENERATED_UI_INSTRUCTION,
     'Zegar serwera:\n' + buildLiveClockContext(options.userMessage ?? '', nowIso),
     recentMain ? `Ostatnie wiadomości z czatu głównego:\n${recentMain}` : '',
     recentSpont ? `Ostatnie wiadomości z kanału autonomicznego:\n${recentSpont}` : '',

@@ -1,3 +1,4 @@
+import { GENERATION_TIMEOUT_MS } from './chatLimits.ts';
 import type {
   HybridNodeHealth,
   HybridNodeId,
@@ -612,7 +613,6 @@ export async function defaultRemoteVllmFetcher(input: {
       body: JSON.stringify({
         model: input.node.vllmModel,
         temperature: 0.2,
-        max_tokens: 512,
         messages: [
           {
             role: 'system',
@@ -624,7 +624,7 @@ export async function defaultRemoteVllmFetcher(input: {
           },
         ],
       }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(GENERATION_TIMEOUT_MS),
       redirect: 'manual',
     });
 

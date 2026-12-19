@@ -12,6 +12,14 @@ Serwer Node.js korzysta z klucza `GEMINI_API_KEY` ustawionego w środowisku serw
 - Opcjonalne API `/v1/chat/completions` i `/v1/completions` wymaga osobnego serwera vLLM pod `ORBITAL_VLLM_URL` (bazowy adres HTTPS bez `/v1`, inny niż adres klienta Shadow). Klucz dostępu pobiera z `ORBITAL_VLLM_API_KEY`. Zapytania do tego API trafiają do skonfigurowanego serwera.
 - Cloudflare Edge nie udostępnia lokalnego katalogu projektu ani powłoki Linux. Do przebudowy plików użyj serwera Node.js z zapisywalnym katalogiem roboczym.
 
+### Długie wiadomości i interaktywne odpowiedzi
+
+Główny czat wysyła wiadomości przez HTTP. Limit pojedynczego tekstu wynosi 1 000 000 jednostek UTF-16 (niektóre emoji zajmują dwie). Dotyczy też zadań `/auto`. Limity plików, poleceń powłoki i rozmiaru ramek WebSocket pozostają osobne. Zbyt długi tekst wraca do edytora. Niektóre modele przyjmują mniej danych, zwłaszcza gdy historia i załączniki zajmują część kontekstu.
+
+Shadow przekazuje generowanie odpowiedzi do Gemini z limitem wybranego modelu. Połączenia z vLLM korzystają z ustawienia serwera, chyba że klient API poda własne `max_tokens`. Domyślny model w osobnym panelu OpenAI ma limit 128 000 tokenów odpowiedzi. Koszt i czas generowania zależą od modelu i długości odpowiedzi.
+
+Wpisz np. „Przygotuj interaktywną listę kontrolną wdrożenia i tabelę z filtrem”. Odpowiedź może zawierać do ośmiu paneli w blokach `shadow-ui`. Interaktywne elementy z odpowiedzi modelu wymagają potwierdzenia przed wysyłką danych. Polecenia terminala wpisuje operator.
+
 ## Funkcje
 - **Transmisja na żywo (WebSocket + noVNC/RFB)**: interaktywny podgląd pulpitu `Linux_Shadow_SI_VM`, przekazywanie myszy i klawiatury, profile jakości (`720p30`, `1080p30`, `1080p60`, `1440p30`), kontrola zasilania VM oraz wykres telemetrii w czasie rzeczywistym.
 - **Konsola VM**: zsynchronizowana konsola szeregowa/SSH `root@Linux_Shadow_SI_VM` działająca przez WebSocket.
