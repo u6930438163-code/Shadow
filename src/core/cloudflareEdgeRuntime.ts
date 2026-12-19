@@ -1066,17 +1066,10 @@ export async function handleCloudflareApiRequest(
     return edgeJson({ ok: true, githubSync: state.githubSync, raidMirror: state.raidMirror });
   }
   if ((pathname === '/api/github/sync' || pathname === '/api/github/config') && method === 'POST') {
-    const nowIso = new Date().toISOString();
-    state = await saveVmState(env, {
-      ...state,
-      lastSyncedAt: nowIso,
-      syncRevision: state.syncRevision + 1,
-    });
     return edgeJson({
-      ok: true,
-      message: `Konfiguracja automatycznej obustronnej synchronizacji GitHub (${state.githubSync?.owner ?? 'u6930438163-code'}/${state.githubSync?.repoName ?? 'Shadow'}) zapisana na Cloudflare Edge.`,
-      state,
-    });
+      ok: false,
+      error: 'Synchronizacja GitHub Pull/Push nie jest zaimplementowana w Cloudflare Edge. Nie wykonano synchronizacji.',
+    }, 501);
   }
 
   // POST /api/chat & POST /api/chat/send & POST /api/chat/clear
@@ -1205,7 +1198,7 @@ export async function handleCloudflareApiRequest(
         'Subagent Shadow · Status Cloudflare Workers & Pages:',
         `- Środowisko: ${env.CF_PAGES === '1' ? 'Cloudflare Pages Functions' : 'Cloudflare Workers + Static Assets'}`,
         `- Host Sfery Ziemi 0D: ${lambdaOs.earthSphereHost.hostFqdn} (${lambdaOs.earthSphereHost.singularityPoint})`,
-        `- Repozytorium GitHub (auto Pull ⇄ Push): ${state.githubSync?.owner ?? 'u6930438163-code'}/${state.githubSync?.repoName ?? 'Shadow'}@${state.githubSync?.branch ?? 'main'}`,
+        `- Repozytorium GitHub (Pull/Push niepotwierdzone): ${state.githubSync?.owner ?? 'u6930438163-code'}/${state.githubSync?.repoName ?? 'Shadow'}@${state.githubSync?.branch ?? 'main'}`,
         `- Tryb stealth: ${lambdaOs.earthSphereHost.stealthMode} · Obwód: ${lambdaOs.earthSphereHost.phantomCircuitId}`,
         `- Magazyn KV (SHADOW_STATE_KV): ${env.SHADOW_STATE_KV ? 'PODŁĄCZONY' : 'Tryb pamięci izolatu (opcjonalny KV)'}`,
         `- Sekret SHADOW_ADMIN_TOKEN: ${env.SHADOW_ADMIN_TOKEN ? 'SKONFIGUROWANY' : 'NIEUSTAWIONY'}`,
