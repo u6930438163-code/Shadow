@@ -158,8 +158,8 @@ describe('A97-Omega Non-Statistical AI Model Engine (Algebra 97, Operator 8, UIO
     const state = createInitialVmState('2026-12-08T00:00:00.000Z');
 
     // 1. Ship description
-    const shipReply = synthesizeLinuxVmRhythmReply(state, 'Opisz mi proszę statek');
-    assert.ok(shipReply.text.includes(state.endpoint.stationName));
+    const shipReply = synthesizeLinuxVmRhythmReply(state, 'Opisz mi proszę statek Mitek_1');
+    assert.ok(shipReply.text.includes('Mitek_1'));
     assert.ok(shipReply.text.includes('Sferyczna') || shipReply.text.includes('Sfery'));
     assert.ok(shipReply.text.includes('hiperprzestrzeni') || shipReply.text.includes('napęd'));
     assert.doesNotMatch(shipReply.text, /to naprawdę świetny wątek — dobrze, że o tym wspominasz/);

@@ -26,9 +26,3 @@ npm run build
 ## Bezpieczeństwo dostępu zdalnego
 
 Przed udostępnieniem aplikacji ustaw silny, losowy `SHADOW_ADMIN_TOKEN` w Secrets środowiska (nie w repozytorium). Zdalne API, sesja operatora oraz WebSocket wymagają uwierzytelnienia. W przeglądarce użyj formularza logowania. Dostęp bez tokena jest ograniczony do bezpośredniego, nieproxy'owanego localhost. Nie umieszczaj tokenów, historii rozmów ani prywatnych danych w publicznym GitHub. Plik `data/shadow-si-state.json` pozostaje lokalny w synchronizacji zdalnej. Przy konflikcie Git zachowuje kopie i przerywa push; nie używa force. Audyt znanych podatności: `bun audit`. Instalacja: `bun install --frozen-lockfile`.
-
-### Bezpieczeństwo podglądu i Cloudflare
-
-W Workers i Pages ustaw sekret `SHADOW_ADMIN_TOKEN`. Bez niego usługa odmawia wydania sesji (503) i odrzuca istniejące sesje. Ustaw też osobny, losowy `SHADOW_SESSION_SECRET`. Przy aktualizacji zmień ten sekret, aby unieważnić wcześniejsze sesje.
-
-W serwerze Node dla podglądu z innej domeny ustaw `SHADOW_ALLOWED_ORIGINS` na listę dokładnych adresów HTTPS rozdzielonych przecinkami, bez ścieżek i końcowego ukośnika. Dla tej samej domeny Cloud Run lista nie jest potrzebna. Pozostaw `SHADOW_TRUST_PROXY_HOST=false`, chyba że zaufany serwer pośredniczący nadpisuje X-Forwarded-Host i uniemożliwia bezpośredni dostęp do aplikacji.

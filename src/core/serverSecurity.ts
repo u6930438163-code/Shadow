@@ -1,30 +1,101 @@
 import type { NikolaChatMessage } from '../types/transmission.ts';
 
-// A shared hosting suffix alone never authorizes another tenant.
+function isTrustedRemoteOriginHost(
+  hostname: string,
+  expectedHostNames?: Set<string>
+): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower.endsWith('.run.app')) {
+    if (lower.startsWith('ais-dev-') || lower.startsWith('ais-pre-')) {
+      return true;
+    }
+    return Boolean(expectedHostNames && expectedHostNames.has(lower));
+  }
+  return (
+    lower.endsWith('.google.com') ||
+    lower.endsWith('.usercontent.goog') ||
+    lower.endsWith('.googleusercontent.com') ||
+    lower === 'aistudio.google.com'
+  );
+}
+
 export function isTrustedLocalWebSocketOrigin(
   origin: string,
   host: string | undefined,
   port: number,
-  forwardedHost?: string | string[],
-  allowedOrigins = process.env.SHADOW_ALLOWED_ORIGINS ?? ''
+  forwardedHost?: string | string[]
 ): boolean {
-  if (!origin || !host) return false;
-  let url: URL;
-  try { url = new URL(origin); } catch { return false; }
-  if (origin !== url.origin) return false;
-  const target = host.trim().toLowerCase();
-  const local = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0']
-    .some(name => target === name || target === name + ':' + port);
-  if (local && url.host === target && ['http:', 'https:'].includes(url.protocol)) return true;
-  if (url.protocol !== 'https:') return false;
-  if (allowedOrigins.split(',').some(entry => entry.trim() === origin)) return true;
-  const cloudHost = (name: string) =>
-    ['.run.app', '.usercontent.goog', '.googleusercontent.com'].some(s => name.endsWith(s));
-  if (cloudHost(target) && (url.host === target || origin === 'https://aistudio.google.com')) return true;
-  // Only opt into a single proxy-supplied host when the ingress overwrites it.
-  return local && process.env.SHADOW_TRUST_PROXY_HOST === 'true' &&
-    typeof forwardedHost === 'string' && forwardedHost.toLowerCase() === url.host &&
-    cloudHost(url.host);
+  if (!origin || !host) {
+    return false;
+  }
+
+  let originUrl: URL;
+  try {
+    originUrl = new URL(origin);
+  } catch {
+    return false;
+  }
+
+  const originProtocol = originUrl.protocol;
+  if (originProtocol !== 'http:' && originProtocol !== 'https:') {
+    return false;
+  }
+
+  const originHostname = originUrl.hostname.toLowerCase();
+  const originHost = originUrl.host.toLowerCase();
+
+  // 1. Local loopback dev environment & Cloud Run / AI Studio reverse-proxy loopback forwarding
+  const localHosts = new Set([
+    `localhost:${port}`,
+    `127.0.0.1:${port}`,
+    `0.0.0.0:${port}`,
+    'localhost',
+    '127.0.0.1',
+    '0.0.0.0',
+  ]);
+
+  const cleanHostHeader = host.toLowerCase().trim();
+  const cleanHostName = cleanHostHeader.split(':')[0];
+  const rawForwarded = Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost;
+  const cleanForwardedHost = rawForwarded?.split(',')[0]?.trim().toLowerCase().split(':')[0] ?? '';
+  const expectedRemoteHostNames = new Set<string>(
+    [cleanHostName, cleanForwardedHost].filter((v) => v.length > 0 && !localHosts.has(v))
+  );
+
+  if (localHosts.has(cleanHostHeader)) {
+    if (
+      origin === `http://${cleanHostHeader}` ||
+      origin === `https://${cleanHostHeader}` ||
+      origin === `http://localhost:${port}` ||
+      origin === `http://127.0.0.1:${port}`
+    ) {
+      return true;
+    }
+    if (
+      originProtocol === 'https:' &&
+      isTrustedRemoteOriginHost(originHostname, expectedRemoteHostNames)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // 2. Cloud Run container ingress and AI Studio preview domains
+  const isTrustedTargetHost =
+    cleanHostName.endsWith('.run.app') ||
+    isTrustedRemoteOriginHost(cleanHostName, expectedRemoteHostNames) ||
+    (cleanForwardedHost.length > 0 &&
+      (cleanForwardedHost.endsWith('.run.app') ||
+        isTrustedRemoteOriginHost(cleanForwardedHost, expectedRemoteHostNames)));
+
+  if (isTrustedTargetHost) {
+    return (
+      originHost === cleanHostHeader ||
+      isTrustedRemoteOriginHost(originHostname, expectedRemoteHostNames)
+    );
+  }
+
+  return false;
 }
 
 export function sanitizeServerChatHistory(
