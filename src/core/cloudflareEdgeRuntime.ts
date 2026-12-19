@@ -442,14 +442,14 @@ function runShadowChat(userPrompt: string, state: VmTransmissionState) {
 function buildEdgeSubagentStatus(env: CloudflareEdgeEnv, state: VmTransmissionState) {
   const lambda = state.lambdaOs ?? createInitialLambdaOsState();
   return {
-    connected: true,
+    connected: false,
     agentId: 'linux-vm-rhythm-subagent',
     agentName: 'Subagent Shadow · Cloudflare Edge 0D',
     runtime: env.CF_PAGES === '1' ? 'cloudflare-pages-functions' : 'cloudflare-workers-assets',
     hostFqdn: lambda.earthSphereHost.hostFqdn,
     singularityPoint: lambda.earthSphereHost.singularityPoint,
     kvBound: Boolean(env.SHADOW_STATE_KV),
-    fallbackAlgorithm: 'A101',
+    fallbackAlgorithm: 'disabled',
     chatModel: A97_OMEGA_MODEL_ID,
     toolsCount: 6,
     recentExecutions: isolateSubagentHistory.slice(0, 20),
@@ -572,9 +572,9 @@ export async function handleCloudflareApiRequest(
       kvBound: Boolean(env.SHADOW_STATE_KV),
       adminTokenConfigured: Boolean(env.SHADOW_ADMIN_TOKEN?.trim()),
       linuxShellConnected: false,
-      communicationAlgorithm: 'A101',
+      communicationAlgorithm: A97_OMEGA_MODEL_ID,
       chatModel: A97_OMEGA_MODEL_ID,
-      fallbackAlgorithm: 'A101',
+      fallbackAlgorithm: 'disabled',
       ts: new Date().toISOString(),
     });
   }
@@ -906,7 +906,7 @@ export async function handleCloudflareApiRequest(
       summary = r.summary;
       texts.push(r.summary);
     } else if (/^(?:kstatus|cloudflare|status)$/i.test(lower)) {
-      summary = 'Shadow-λ OS · Cloudflare Edge · ' + A97_OMEGA_MODEL_ID + ' · A101 · brak połączenia z powłoką Linux';
+      summary = 'Shadow-λ OS · Cloudflare Edge · ' + A97_OMEGA_MODEL_ID + ' · brak połączenia z powłoką Linux';
       texts.push(summary);
     } else {
       return { ok: false, command: cleaned, outputLines: [],
