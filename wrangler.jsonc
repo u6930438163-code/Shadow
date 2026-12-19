@@ -3,6 +3,7 @@
   "name": "shadow",
   "main": "worker/index.ts",
   "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "ai": { "binding": "AI" },
   "assets": {
