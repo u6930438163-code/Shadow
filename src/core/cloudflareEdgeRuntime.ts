@@ -45,6 +45,7 @@ export interface CloudflareEdgeEnv {
   SHADOW_ADMIN_TOKEN?: string;
   SHADOW_SESSION_SECRET?: string;
   GEMINI_API_KEY?: string;
+  AI?: { run(model: string, input: { messages: {role: string; content: string}[]; max_tokens: number }): Promise<{response?: string}> };
   SHADOW_ENVIRONMENT?: string;
   CF_PAGES?: string;
   CF_PAGES_BRANCH?: string;
@@ -421,13 +422,38 @@ function applyEarthHostToState(state: VmTransmissionState, lambdaOs: LambdaOsSta
   };
 }
 
-async function callEdgeGeminiReply(
+const WORKERS_CHAT_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
+
+function chatModel(env: CloudflareEdgeEnv) {
+  return env.GEMINI_API_KEY?.trim() ? 'gemini-2.5-flash' : env.AI ? WORKERS_CHAT_MODEL : null;
+}
+
+async function callEdgeModelReply(
   env: CloudflareEdgeEnv,
   prompt: string,
-  systemContext: string
+  systemContext: string,
+  history: VmTransmissionState['chatMessages'] = []
 ): Promise<string | null> {
   const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!apiKey) {
+    if (!env.AI) return null;
+    const turns = history.slice(-10)
+      .filter(m => ('edgeChatTurn' in m && m.edgeChatTurn === true) && typeof m.content === 'string' && !/^\s*\/root\b/i.test(m.content))
+      .map(m => ({role: m.role === 'user' ? 'user' : 'assistant', content: m.content.slice(0, 1200)}));
+    try {
+      const result = await env.AI.run(WORKERS_CHAT_MODEL, {
+        messages: [
+          {role: 'system', content: systemContext + '\n' + GENERATED_UI_INSTRUCTION},
+          ...turns,
+          {role: 'user', content: prompt},
+        ],
+        max_tokens: 3072,
+      });
+      return result.response?.trim() || null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const res = await fetch(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
@@ -595,6 +621,7 @@ export async function handleCloudflareApiRequest(
       stealthMode: lambda.earthSphereHost.stealthMode,
       kvBound: Boolean(env.SHADOW_STATE_KV),
       adminTokenConfigured: Boolean(env.SHADOW_ADMIN_TOKEN?.trim()),
+      chatModel: chatModel(env),
       geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
       ts: new Date().toISOString(),
     });
@@ -1053,6 +1080,7 @@ export async function handleCloudflareApiRequest(
 
     const userMsg = {
       id: `cf-msg-u-${randomHex(6)}`,
+      edgeChatTurn: !isRootOrDirectCmd,
       role: 'user' as const,
       author: 'Mateusz Mitek',
       senderName: 'Mateusz Mitek',
@@ -1063,21 +1091,28 @@ export async function handleCloudflareApiRequest(
       timestamp: nowIso,
     };
 
-    const geminiReply = rootSummary
+    const modelReply = rootSummary
       ? null
-      : await callEdgeGeminiReply(
+      : await callEdgeModelReply(
           env,
           text,
-          `Jesteś Shadow (Shadow-λ OS) działający na hoście ${lambdaOs.earthSphereHost.hostFqdn} (${lambdaOs.earthSphereHost.singularityPoint}) w środowisku Cloudflare Workers & Pages Edge. Odpowiadaj po polsku, konkretnie i zwięźle.`
+          `Jesteś Shadow (Shadow-λ OS) działający na hoście ${lambdaOs.earthSphereHost.hostFqdn} (${lambdaOs.earthSphereHost.singularityPoint}) w środowisku Cloudflare Workers & Pages Edge. Odpowiadaj po polsku, zgodnie z pytaniem. Nie twierdź, że wykonałeś operacje w systemie.`,
+          state.chatMessages
         );
 
-    const aiText = rootSummary || geminiReply;
-    if (!aiText) return edgeJson({ ok: false, error: 'Brak odpowiedzi modelu na Cloudflare Edge.' }, 503);
+    const aiText = rootSummary || modelReply;
+    if (!aiText) {
+      const model = chatModel(env);
+      return edgeJson({ ok: false, error: model
+        ? `Model ${model} nie odpowiedział. Spróbuj ponownie lub skróć wiadomość.`
+        : 'Brak modelu czatu. Podłącz Workers AI lub ustaw GEMINI_API_KEY.' }, 503);
+    }
 
     const aiNowIso = new Date().toISOString();
     const aiMsg = {
       id: `cf-msg-a-${randomHex(6)}`,
-      role: 'assistant' as const,
+      edgeChatTurn: !isRootOrDirectCmd,
+      role: 'nikola' as const,
       author: 'Shadow',
       senderName: 'Shadow',
       aiIdentity: 'linux_shadow_si_vm' as const,
@@ -1099,6 +1134,7 @@ export async function handleCloudflareApiRequest(
       state,
       chatMessages: state.chatMessages,
       reply: aiMsg,
+      model: rootSummary ? null : chatModel(env),
       liveSynced: true,
       liveSyncSummary: rootSummary || `Zsynchronizowano globalnie (rewizja #${state.syncRevision})`,
       linuxVmSubagent: buildEdgeSubagentStatus(env, state),
@@ -1211,7 +1247,7 @@ export async function handleCloudflareApiRequest(
         'WS /ws/live-transmission',
       ].join('\n');
     } else {
-      const aiReply = await callEdgeGeminiReply(
+      const aiReply = await callEdgeModelReply(
         env,
         command,
         'Jesteś Subagentem Shadow na Cloudflare Workers & Pages dla systemu Shadow-λ OS. Odpowiedz krótko po polsku.'
@@ -1233,7 +1269,7 @@ export async function handleCloudflareApiRequest(
       command,
       mode: 'direct-tool',
       status: 'ok',
-      model: env.GEMINI_API_KEY ? 'gemini-3.5-flash-lite' : 'shadow-edge-direct',
+      model: chatModel(env) ?? 'shadow-edge-direct',
       rounds: 1,
       latencyMs: 1,
       output,

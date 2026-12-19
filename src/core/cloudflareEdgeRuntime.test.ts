@@ -318,3 +318,25 @@ test('Cloudflare Edge blocks replay attacks (403) and prototype pollution payloa
   );
   assert.equal(protoPayload.status, 400);
 });
+
+test('Workers AI receives authenticated messages and returns the chat UI role without Gemini', async () => {
+  resetCloudflareEdgeIsolateForTests();
+  const env = makeEnv();
+  const token = await createSessionToken(env);
+  const send = () => handleCloudflareApiRequest(new Request('https://shadow.example/api/chat/send', {
+    method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({text: 'Ile to 8 + 5?'}),
+  }), env);
+  env.AI = { async run(model, input) {
+    assert.match(model, /^@cf\//);
+    assert.equal(input.messages.at(-1)?.content, 'Ile to 8 + 5?');
+    return { response: '13' };
+  }};
+  const res = await send();
+  assert.equal(res.status, 200);
+  const body = await res.json() as { reply: {role: string; content: string} };
+  assert.equal(body.reply.role, 'nikola');
+  assert.equal(body.reply.content, '13');
+  env.AI = { async run() { throw new Error('test'); } };
+  assert.equal((await send()).status, 503);
+});
