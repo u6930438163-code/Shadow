@@ -205,7 +205,7 @@ test('Cloudflare Edge executes global sync, /root commands, chat commands, Earth
   );
   assert.equal(staleRes.status, 403);
 
-  for (const [text, status] of [['Cześć', 503], ['x'.repeat(300000), 503], ['x'.repeat(1000001), 413], ['/root nieistniejaca_komenda', 422]] as const) {
+  for (const [text, status] of [['x'.repeat(1000001), 413], ['/root nieistniejaca_komenda', 422]] as const) {
     const unavailable = await handleCloudflareApiRequest(
       new Request('https://shadow-lambda-os.pages.dev/api/chat/send', {
         method: 'POST', headers: rotatedHeaders, body: JSON.stringify({ text }),
@@ -319,24 +319,37 @@ test('Cloudflare Edge blocks replay attacks (403) and prototype pollution payloa
   assert.equal(protoPayload.status, 400);
 });
 
-test('Workers AI receives authenticated messages and returns the chat UI role without Gemini', async () => {
+test('Shadow uses the built-in A97 engine even when an external model is requested', async () => {
   resetCloudflareEdgeIsolateForTests();
-  const env = makeEnv();
+  const env = makeEnv(undefined, { GEMINI_API_KEY: 'unused-test-key' });
   const token = await createSessionToken(env);
-  const send = () => handleCloudflareApiRequest(new Request('https://shadow.example/api/chat/send', {
-    method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({text: 'Ile to 8 + 5?'}),
-  }), env);
-  env.AI = { async run(model, input) {
-    assert.match(model, /^@cf\//);
-    assert.equal(input.messages.at(-1)?.content, 'Ile to 8 + 5?');
-    return { response: '13' };
-  }};
-  const res = await send();
-  assert.equal(res.status, 200);
-  const body = await res.json() as { reply: {role: string; content: string} };
-  assert.equal(body.reply.role, 'nikola');
-  assert.equal(body.reply.content, '13');
-  env.AI = { async run() { throw new Error('test'); } };
-  assert.equal((await send()).status, 503);
+  const model = 'A97-Omega-Relational-Resonance-V8';
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('No external inference'); };
+  try {
+    for (const text of ['Cześć', 'Ile to 123 + 456?', 'x'.repeat(300000)]) {
+      const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/chat/send', {
+        method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({text, model: 'llama'}),
+      }), env);
+      assert.equal(res.status, 200);
+      const body = await res.json() as {model:string; reply:{role:string;content:string}};
+      assert.equal(body.model, model);
+      assert.equal(body.reply.role, 'nikola');
+      assert.ok(body.reply.content.trim());
+      if (text.startsWith('Ile')) assert.match(body.reply.content, /579/);
+    }
+    const res = await handleCloudflareApiRequest(new Request('https://shadow.example/api/subagent/shadow/execute', {
+      method: 'POST', headers: { 'X-Shadow-Session': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({command: 'Ile to 41 + 32?'}),
+    }), env);
+    assert.equal(res.status, 200);
+    const body = await res.json() as {execution:{model:string;output:string}};
+    assert.equal(body.execution.model, model);
+    assert.match(body.execution.output, /73/);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
