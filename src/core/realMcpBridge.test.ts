@@ -137,6 +137,17 @@ test('realMcpBridge executes full MCP lifecycle (initialize, notifications/initi
   assert.equal(recovered.sessionId, 'sess-2');
   assert.equal(getActiveMcpSessionSnapshot(endpointUrl).sessionId, 'sess-2');
 
+  // A second credential must create a separate session on the same endpoint.
+  const keyed = { endpointUrl, apiKey: 'fixture-key', fetchImpl: mockFetch };
+  const privateList = await listRealMcpTools(keyed);
+  assert.equal(privateList.ok, true);
+  assert.equal(privateList.sessionId, 'sess-3');
+  assert.equal(getActiveMcpSessionSnapshot(endpointUrl, 'fixture-key').sessionId, 'sess-3');
+  assert.equal(getActiveMcpSessionSnapshot(endpointUrl, 'other-key').active, false);
+  assert.equal(getActiveMcpSessionSnapshot(endpointUrl).sessionId, 'sess-2');
+  assert.equal((await disconnectMcpSession(keyed)).closedRemote, true);
+  assert.equal(getActiveMcpSessionSnapshot(endpointUrl, 'fixture-key').active, false);
+
   // Disconnect sends DELETE and removes session from cache
   const closed = await disconnectMcpSession({ endpointUrl, fetchImpl: mockFetch });
   assert.equal(closed.ok, true);

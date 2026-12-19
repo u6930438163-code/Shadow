@@ -4686,6 +4686,7 @@ async function startServer(): Promise<void> {
         )
       : true;
 
+    res.vary('Origin');
     if (originHeader && isOriginTrusted) {
       res.setHeader('Access-Control-Allow-Origin', originHeader);
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -4698,7 +4699,6 @@ async function startServer(): Promise<void> {
 
     if (
       originHeader &&
-      securityTracker.antiEavesdropShield.isShieldEnabled() &&
       !isOriginTrusted
     ) {
       securityTracker.metrics.unauthorizedConnectionsBlocked += 1;

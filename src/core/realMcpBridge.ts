@@ -1,4 +1,5 @@
-import crypto from 'node:crypto';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { isSafeServerEndpointUrl } from './vllmHybrid';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
@@ -82,7 +83,7 @@ const inflightInit = new Map<string, Promise<CachedMcpSession>>();
 
 function buildSessionCacheKey(endpointUrl: string, apiKey?: string): string {
   const keyHash = apiKey?.trim()
-    ? crypto.createHash('sha256').update(apiKey.trim(), 'utf8').digest('hex').slice(0, 12)
+    ? bytesToHex(sha256(new TextEncoder().encode(apiKey.trim())))
     : 'anon';
   return `${endpointUrl}::${keyHash}`;
 }

@@ -69,7 +69,6 @@ const encoder = new TextEncoder();
 let isolateVmState: VmTransmissionState | null = null;
 let isolateSpontaneousState: SpontaneousChatState | null = null;
 let isolateKeyEpoch = 1;
-let isolateEphemeralSecretHex: string | null = null;
 const isolateSeenNonces = new Map<string, number>();
 const isolateSubagentHistory: SubagentCommandExecutionRecord[] = [];
 
@@ -77,7 +76,6 @@ export function resetCloudflareEdgeIsolateForTests(): void {
   isolateVmState = null;
   isolateSpontaneousState = null;
   isolateKeyEpoch = 1;
-  isolateEphemeralSecretHex = null;
   isolateSeenNonces.clear();
   isolateSubagentHistory.length = 0;
 }
@@ -120,14 +118,10 @@ async function timingSafeStringEqual(a: string, b: string): Promise<boolean> {
 }
 
 function getSigningSecret(env: CloudflareEdgeEnv): string {
-  const configuredSessionSecret = env.SHADOW_SESSION_SECRET?.trim();
-  if (configuredSessionSecret) return configuredSessionSecret;
-  const adminToken = env.SHADOW_ADMIN_TOKEN?.trim();
-  if (adminToken) return `shadow-edge-hmac-v1:${adminToken}`;
-  if (!isolateEphemeralSecretHex) {
-    isolateEphemeralSecretHex = randomHex(32);
-  }
-  return isolateEphemeralSecretHex;
+  const admin = env.SHADOW_ADMIN_TOKEN?.trim();
+  if (!admin) throw new Error('Missing SHADOW_ADMIN_TOKEN');
+  // Invalidate sessions issued before mandatory operator authentication.
+  return 'shadow-edge-session-v2:' + (env.SHADOW_SESSION_SECRET?.trim() || admin);
 }
 
 export async function issueEdgeSessionToken(
@@ -153,6 +147,7 @@ export async function verifyEdgeSessionToken(
   minKeyEpoch: number,
   nowMs = Date.now()
 ): Promise<{ valid: true; sessionId: string; keyEpoch: number } | { valid: false; reason: string }> {
+  if (!env.SHADOW_ADMIN_TOKEN?.trim()) return { valid: false, reason: 'Brak konfiguracji operatora.' };
   if (!token || typeof token !== 'string') {
     return { valid: false, reason: 'Brak tokenu sesji operatora.' };
   }
@@ -240,9 +235,29 @@ function hasPrototypePollutionKey(value: unknown): boolean {
 async function readSafeJsonBody(
   request: Request
 ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > MAX_JSON_BODY_BYTES) {
-    return { ok: false, status: 413, error: 'Przekroczono maksymalny rozmiar żądania (256 KB).' };
+  const tooLarge = { ok: false, status: 413, error: 'Przekroczono limit 256 KiB.' } as const;
+  if (Number(request.headers.get('Content-Length')) > MAX_JSON_BODY_BYTES) return tooLarge;
+  const reader = request.body?.getReader();
+  if (!reader) return { ok: true, data: {} };
+  const bytes = new Uint8Array(MAX_JSON_BODY_BYTES);
+  let size = 0;
+  let raw: string;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > MAX_JSON_BODY_BYTES - size) {
+        void reader.cancel().catch(() => {});
+        return tooLarge;
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
+  } catch {
+    return { ok: false, status: 400, error: 'Błąd odczytu danych JSON.' };
+  } finally {
+    reader.releaseLock();
   }
   if (!raw.trim()) {
     return { ok: true, data: {} };
@@ -489,6 +504,9 @@ export async function handleCloudflareWebSocketUpgrade(
     return edgeJson({ ok: false, error: 'Wymagany nagłówek Upgrade: websocket.' }, 426);
   }
 
+  if (request.method !== 'GET' || !isSameOriginMutation(request)) {
+    return edgeJson({ ok: false, error: 'Niedozwolone pochodzenie lub metoda WebSocket.' }, 403);
+  }
   const protocolHeader = request.headers.get('Sec-WebSocket-Protocol') || '';
   const protocols = protocolHeader
     .split(',')
@@ -603,7 +621,9 @@ export async function handleCloudflareApiRequest(
       return edgeJson({ ok: false, error: 'Zablokowano żądanie z obcego źródła (Origin).' }, 403);
     }
     const configuredAdminToken = env.SHADOW_ADMIN_TOKEN?.trim() || '';
-    if (configuredAdminToken) {
+    if (!configuredAdminToken) {
+      return edgeJson({ ok: false, error: 'Brak konfiguracji operatora.' }, 503);
+    } else {
       const authHeader = request.headers.get('Authorization') || '';
       const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
       if (!bearer || !(await timingSafeStringEqual(bearer, configuredAdminToken))) {

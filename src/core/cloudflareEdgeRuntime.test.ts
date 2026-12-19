@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   handleCloudflareApiRequest,
+  handleCloudflareWebSocketUpgrade,
   resetCloudflareEdgeIsolateForTests,
   type CloudflareEdgeEnv,
   type CloudflareKvNamespace,
@@ -308,4 +309,40 @@ test('Cloudflare Edge blocks replay attacks (403) and prototype pollution payloa
     env
   );
   assert.equal(protoPayload.status, 400);
+});
+
+test('Cloudflare blocks session bootstrap and existing sessions without admin configuration', async () => {
+  const env = makeEnv();
+  const token = await createSessionToken(env);
+  const base = 'https://shadow.example/api/';
+  for (const SHADOW_ADMIN_TOKEN of [undefined, '', '  ']) {
+    const disabled = { ...env, SHADOW_ADMIN_TOKEN };
+    const res = await handleCloudflareApiRequest(new Request(base + 'security/shield/session',
+      { method: 'POST' }), disabled);
+    assert.equal(res.status, 503);
+    assert.equal('token' in await res.json(), false);
+    assert.equal((await handleCloudflareApiRequest(new Request(base + 'state',
+      { headers: { 'X-Shadow-Session': token } }), disabled)).status, 403);
+  }
+});
+
+test('Cloudflare rejects cross-origin WebSocket upgrades even with a valid token', async () => {
+  const env = makeEnv();
+  const token = await createSessionToken(env);
+  const res = await handleCloudflareWebSocketUpgrade(new Request('https://shadow.example/ws/live-transmission', {
+    headers: { Upgrade: 'websocket', Origin: 'https://other.example',
+      'Sec-WebSocket-Protocol': 'shadow-session, shadow-token.' + token },
+  }), env);
+  assert.equal(res.status, 403);
+});
+
+test('Cloudflare limits streamed JSON in bytes even without Content-Length', async () => {
+  const env = makeEnv();
+  const token = await createSessionToken(env);
+  const req = new Request('https://shadow.example/api/lambda-os/migrate', {
+    method: 'POST', headers: { 'X-Shadow-Session': token },
+    body: JSON.stringify({ reason: 'ą'.repeat(131072) }),
+  });
+  assert.equal(req.headers.has('Content-Length'), false);
+  assert.equal((await handleCloudflareApiRequest(req, env)).status, 413);
 });

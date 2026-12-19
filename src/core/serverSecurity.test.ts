@@ -18,49 +18,19 @@ test('accepts WebSocket origins served from localhost', () => {
   assert.equal(isTrustedLocalWebSocketOrigin('http://0.0.0.0:3000', '0.0.0.0:3000', 3000), true);
 });
 
-test('accepts WebSocket origins from trusted Cloud Run and AI Studio preview domains (including reverse-proxied loopback Host)', () => {
-  const cloudRunHost = '44293082-a3c8-499d-8709-d3fe56290e22.run.app';
-  assert.equal(
-    isTrustedLocalWebSocketOrigin(`https://${cloudRunHost}`, cloudRunHost, 3000),
-    true
-  );
-  assert.equal(
-    isTrustedLocalWebSocketOrigin('https://aistudio.google.com', cloudRunHost, 3000),
-    true
-  );
-  assert.equal(
-    isTrustedLocalWebSocketOrigin(
-      'https://ais-dev-7ymfjs4c2fgclomydvhw26-873947482948.europe-west2.run.app',
-      'localhost:3000',
-      3000,
-      'ais-dev-7ymfjs4c2fgclomydvhw26-873947482948.europe-west2.run.app'
-    ),
-    true
-  );
-  assert.equal(
-    isTrustedLocalWebSocketOrigin(
-      'https://ais-pre-7ymfjs4c2fgclomydvhw26-873947482948.europe-west2.run.app',
-      '127.0.0.1:3000',
-      3000
-    ),
-    true
-  );
-  assert.equal(
-    isTrustedLocalWebSocketOrigin(
-      'https://873947482948-frame.scf.usercontent.goog',
-      'localhost:3000',
-      3000
-    ),
-    true
-  );
-  assert.equal(
-    isTrustedLocalWebSocketOrigin(
-      'https://preview-abc.googleusercontent.com',
-      cloudRunHost,
-      3000
-    ),
-    true
-  );
+test('cloud previews must match the host or an explicitly configured origin', () => {
+  const host = 'project.run.app';
+  const frame = 'https://873947482948-frame.scf.usercontent.goog';
+  assert.equal(isTrustedLocalWebSocketOrigin('https://' + host, host, 3000), true);
+  assert.equal(isTrustedLocalWebSocketOrigin('https://aistudio.google.com', host, 3000), true);
+  assert.equal(isTrustedLocalWebSocketOrigin(frame, 'localhost:3000', 3000, undefined, frame), true);
+  for (const origin of [frame, 'https://ais-pre-other.run.app', 'https://ais-dev-other.run.app',
+    'https://preview-abc.googleusercontent.com', 'https://other.google.com', 'http://' + host,
+    'https://' + host + ':444', 'https://' + host + '/path', 'null']) {
+    assert.equal(isTrustedLocalWebSocketOrigin(origin, host, 3000, undefined, ''), false);
+    assert.equal(isTrustedLocalWebSocketOrigin(origin, 'localhost:3000', 3000, undefined, ''), false);
+  }
+  assert.equal(isTrustedLocalWebSocketOrigin('https://other.run.app', host, 3000, 'other.run.app', ''), false);
 });
 
 test('rejects remote, mismatched, or missing WebSocket origins', () => {
@@ -205,6 +175,7 @@ test('verifyAndNormalizeSoleOperator blocks identity impersonation and foreign u
 test('applyHardenedSecurityHeaders keeps preview assets iframe-compatible without blocking framing', () => {
   const headers = new Map<string, string>();
   const mockRes = {
+    removeHeader(k: string) { headers.delete(k.toLowerCase()); },
     setHeader(k: string, v: string) {
       headers.set(k.toLowerCase(), v);
     },
