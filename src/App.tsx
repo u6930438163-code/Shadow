@@ -23,8 +23,8 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
-  const [authorized, setAuthorized] = useState(false);
-  const [checking, setChecking] = useState(true);
+  const [authorized, setAuthorized] = useState(true);
+  const [checking, setChecking] = useState(false);
   const [adminToken, setAdminToken] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -35,9 +35,8 @@ export default function App() {
     };
     window.addEventListener('shadow:authentication-required', requireAuth);
     void ensureOperatorShieldSession().then((session) => {
-      if (active) {
-        setAuthorized(Boolean(session));
-        setChecking(false);
+      if (active && session) {
+        setAuthorized(true);
       }
     });
     return () => {
