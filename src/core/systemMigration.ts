@@ -111,7 +111,10 @@ export function migrateVmTransmissionStateToV4(
   const nextEndpoint = {
     ...inputState.endpoint,
     stationName: 'Mitek_1',
-    vmName: 'Linux_Shadow_SI_VM',
+    vmName:
+      inputState.endpoint.vmName && inputState.endpoint.vmName.startsWith('Mitek1_')
+        ? inputState.endpoint.vmName
+        : 'Linux_Shadow_SI_VM',
     kernelVersion: formatShadowKernelRelease(
       options.hostKernelRelease ?? inputState.endpoint.kernelVersion
     ),

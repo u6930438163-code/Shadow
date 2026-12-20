@@ -27,7 +27,7 @@ test('upgradeKernelRootToShadowOmega populates SHADOW-KERNEL-OMEGA v9.7-APEX wit
   assert.equal(upgraded.universalMode, true);
   assert.equal(upgraded.kernelCodename, SHADOW_KERNEL_CODENAME);
   assert.equal(upgraded.kernelVersion, SHADOW_KERNEL_VERSION);
-  assert.equal(upgraded.modulesLoaded?.length, 10);
+  assert.equal(upgraded.modulesLoaded?.length, 15);
   assert.ok(upgraded.modulesLoaded?.some((m) => m.name === 'np10_counting_core'));
   assert.ok(upgraded.modulesLoaded?.some((m) => m.name === 'abarkus_counting_core'));
   assert.ok(upgraded.modulesLoaded?.every((m) => m.status === 'ACTIVE'));
@@ -197,7 +197,7 @@ test('recordUniversalKernelExecutionInState updates counters/history and writeSh
     assert.equal(parsed.codename, SHADOW_KERNEL_CODENAME);
     assert.equal(parsed.version, SHADOW_KERNEL_VERSION);
     assert.equal(parsed.unlocked, true);
-    assert.equal(parsed.modulesLoaded.length, 10);
+    assert.equal(parsed.modulesLoaded.length, 15);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

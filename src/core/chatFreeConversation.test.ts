@@ -10,6 +10,14 @@ import {
 } from './spontaneousChatEngine.ts';
 import { createInitialVmState } from './vmEngine.ts';
 import { detectRequestedWorldTime } from './worldTimeService.ts';
+import {
+  A97_NEURAL_BACKEND_MODELS,
+  isQuotaOrRateLimitError,
+  parseRetryDelayMs,
+  resetA97NeuralCooldowns,
+  selectOrderedNeuralModels,
+} from './a97OmegaLiveNeuralEngine.ts';
+
 describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-2)', () => {
   it('keeps free casual conversation with Linux_Shadow_SI_VM natural and topic-continuous without tool hijacks', async () => {
     const initial = createInitialVmState('2026-12-08T10:00:00.000Z');
@@ -22,7 +30,7 @@ describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-
       },
       {
         nowIso: '2026-12-08T10:00:05.000Z',
-        llmGenerator: async () => ({ ok: false, error: 'Local engine unavailable' }),
+        llmGenerator: async () => ({ ok: false, error: 'GEMINI_API_KEY not configured' }),
       }
     );
     assert.equal(turn1.ok, true);
@@ -45,7 +53,7 @@ describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-
       },
       {
         nowIso: '2026-12-08T10:00:15.000Z',
-        llmGenerator: async () => ({ ok: false, error: 'Local engine unavailable' }),
+        llmGenerator: async () => ({ ok: false, error: 'GEMINI_API_KEY not configured' }),
       }
     );
     assert.equal(turn2.ok, true);
@@ -70,7 +78,7 @@ describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-
       },
       {
         nowIso: '2026-12-08T10:05:05.000Z',
-        llmGenerator: async () => ({ ok: false, error: 'Local engine unavailable' }),
+        llmGenerator: async () => ({ ok: false, error: 'GEMINI_API_KEY not configured' }),
       }
     );
 
@@ -96,7 +104,7 @@ describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-
       },
       {
         nowIso: '2026-12-08T10:10:05.000Z',
-        llmGenerator: async () => ({ ok: false, error: 'Local engine unavailable' }),
+        llmGenerator: async () => ({ ok: false, error: 'GEMINI_API_KEY not configured' }),
       }
     );
 
@@ -463,4 +471,17 @@ describe('Free conversation and autonomy chat flows (Linux_Shadow_SI_VM & AEGIS-
     assert.ok(repairedRoot.widgets.some((w) => w.kind === 'interactive-checklist'));
   });
 
+  it('orders A97-Omega resilient neural backend models with high-quota free-tier primary and detects 429 cooldowns', () => {
+    resetA97NeuralCooldowns();
+    const ordered = selectOrderedNeuralModels(A97_NEURAL_BACKEND_MODELS);
+    assert.equal(ordered[0], 'gemini-3.5-flash-lite');
+    assert.equal(ordered[1], 'gemini-4-hydrogen');
+    assert.equal(
+      isQuotaOrRateLimitError('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"quota exceeded"}}'),
+      true
+    );
+    assert.equal(isQuotaOrRateLimitError('Connection reset by peer'), false);
+    assert.equal(parseRetryDelayMs('{"retryDelay":"45s"}'), 45_000);
+    assert.equal(parseRetryDelayMs('{"retryDelay":"49710s"}'), 60 * 60_000);
+  });
 });

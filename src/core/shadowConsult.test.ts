@@ -10,21 +10,24 @@ test('Shadow consultation uses only supplied context and no execution tools', as
   assert.equal((await consultShadow(process.cwd(),'abc','/root ls','')).ok,false);
 });
 
-test('Shadow MCP advertises review, validates arguments and never fabricates a response without a key', () => {
-  const call = (args: unknown) => ({ method: 'tools/call', params: { name: 'shadow_consult', arguments: args } });
+test('Shadow MCP advertises read-only local tools, validates arguments and never fabricates a response without a key', () => {
+  const call = (name: string, args?: unknown) => ({
+    method: 'tools/call',
+    params: args === undefined ? { name } : { name, arguments: args },
+  });
   const input = [
     { method: 'initialize', params: { protocolVersion: '2025-11-25' } },
     { method: 'notifications/initialized' },
     { method: 'tools/list' },
-    call({ question: 'a', runAsRoot: true }),
-    call({ question: 'Ile to 3 + 2?' }),
+    call('host_status', { runAsRoot: true }),
+    call('host_status'),
   ].map((req, i) => JSON.stringify({ jsonrpc: '2.0', id: i === 1 ? undefined : i, ...req })).join('\n');
   const output = execFileSync(process.execPath, ['scripts/mcp-stdio.mjs'], {
     input, encoding: 'utf8', timeout: 30000,
   }).trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(output[0].result.serverInfo.name, 'shadow_local');
-  assert.ok(output[1].result.tools.some((t: {name: string}) => t.name === 'shadow_consult'));
+  assert.equal(output[0].result.serverInfo.name, 'project_linux_client_local');
+  assert.ok(output[1].result.tools.some((t: {name: string}) => t.name === 'host_status'));
   assert.equal(output[2].error.code, -32602);
   assert.equal(output[3].result.isError, false);
-  assert.match(output[3].result.content[0].text, /A97-Omega/);
+  assert.match(output[3].result.content[0].text, /"source":"local_os"/);
 });

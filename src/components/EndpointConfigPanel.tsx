@@ -553,8 +553,8 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
                 </div>
               </div>
               <div className="text-[11px] text-slate-400">
-                Sekrety Edge (wrangler secret put): <code className="text-amber-200">SHADOW_ADMIN_TOKEN</code>{' '}
-                 · Opcjonalny stan rozproszony:{' '}
+                Sekrety Edge (wrangler secret put): <code className="text-amber-200">SHADOW_ADMIN_TOKEN</code>,{' '}
+                <code className="text-amber-200">GEMINI_API_KEY</code> · Opcjonalny stan rozproszony:{' '}
                 <code className="text-cyan-300">SHADOW_STATE_KV</code>.
               </div>
             </div>
@@ -1626,7 +1626,7 @@ export const EndpointConfigPanel: React.FC<EndpointConfigPanelProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <p className="text-xs font-mono text-slate-400">
-            Czat i cały system używają wyłącznie silnika Omega 97 ({BUILT_IN_CHAT_MODEL}); wszystkie inne silniki (Qwen, DeepSeek, Shadow-Nexus, Ollama) są twardo zablokowane.
+            Czat i cały system używają wyłącznie silnika Omega 97 ({BUILT_IN_CHAT_MODEL}); wszystkie inne silniki (Gemini, Qwen, DeepSeek, Shadow-Nexus, Ollama) są twardo zablokowane.
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <button

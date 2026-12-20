@@ -1433,6 +1433,26 @@ export function synchronizeSystemState(
   const nextLocalVllm = state.localVllmServer
     ? recalculateGpuCpuLayerSplit(state.localVllmServer, state.resources)
     : state.localVllmServer;
+  const baseOmnipoint = createInitialOmnipointDaemonState(nowIso);
+  const nextOmnipointDaemon = state.omnipointDaemon
+    ? {
+        ...baseOmnipoint,
+        ...state.omnipointDaemon,
+        config: {
+          ...baseOmnipoint.config,
+          ...state.omnipointDaemon.config,
+        },
+        recentMutations: Array.isArray(state.omnipointDaemon.recentMutations)
+          ? state.omnipointDaemon.recentMutations
+          : baseOmnipoint.recentMutations,
+      }
+    : baseOmnipoint;
+  const nextLinuxVmAutonomy = state.linuxVmAutonomy
+    ? {
+        ...createInitialLinuxVmAutonomyState(nowIso),
+        ...state.linuxVmAutonomy,
+      }
+    : createInitialLinuxVmAutonomyState(nowIso);
 
   return {
     ...state,
@@ -1442,6 +1462,8 @@ export function synchronizeSystemState(
     universalRhythmics: nextRhythmics,
     matrixNumericSystem: nextMatrixSys,
     hamachiSphericalMesh: nextHamachiMesh,
+    omnipointDaemon: nextOmnipointDaemon,
+    linuxVmAutonomy: nextLinuxVmAutonomy,
     linuxVmChatUser: state.linuxVmChatUser
       ? {
           ...state.linuxVmChatUser,
@@ -1482,17 +1504,15 @@ export function synchronizeSystemState(
             algebra97StateX: 0,
             algebra97DiffY: 0,
           },
-          autonomousGovernance: state.linuxVmAutonomy
-            ? {
-                autonomousEnabled: state.linuxVmAutonomy.enabled,
-                adminPrivilegesVm: state.linuxVmAutonomy.adminPrivilegesVm,
-                adminPrivilegesMitek1: state.linuxVmAutonomy.adminPrivilegesMitek1,
-                mitek1InfrastructureManaged: state.linuxVmAutonomy.mitek1InfrastructureManaged,
-                commandAuthority: state.linuxVmAutonomy.commandAuthority,
-                cycleCount: state.linuxVmAutonomy.cycleCount,
-                lastCycleAt: state.linuxVmAutonomy.lastCycleAt,
-              }
-            : state.linuxVmChatUser.autonomousGovernance,
+          autonomousGovernance: {
+            autonomousEnabled: nextLinuxVmAutonomy.enabled,
+            adminPrivilegesVm: nextLinuxVmAutonomy.adminPrivilegesVm,
+            adminPrivilegesMitek1: nextLinuxVmAutonomy.adminPrivilegesMitek1,
+            mitek1InfrastructureManaged: nextLinuxVmAutonomy.mitek1InfrastructureManaged,
+            commandAuthority: nextLinuxVmAutonomy.commandAuthority,
+            cycleCount: nextLinuxVmAutonomy.cycleCount,
+            lastCycleAt: nextLinuxVmAutonomy.lastCycleAt,
+          },
         }
       : state.linuxVmChatUser,
     metrics: {

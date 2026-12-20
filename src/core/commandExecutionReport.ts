@@ -71,9 +71,14 @@ const DOMAIN_RULES: Array<{ domain: RootCommandDomain; label: string; pattern: R
     pattern: /(responsyw|wydajno|optymaliz|cpu|vcpu|ram|vram|gpu|pami[ęe][ćc]|dysk|nvme|fps|latencj|przyspiesz|zasob|kbench|obci[ąa][żz])/i,
   },
   {
+    domain: 'fleet',
+    label: 'Flota i Stacje Operacyjne',
+    pattern: /\b(flot[aey]?|statek|statk[aóuw]?|orbital_station|mitek_1|mateusz_1|lucy_01|lucy_10000|abarkus|hiperprzestrze[nń]?)\b/i,
+  },
+  {
     domain: 'network',
     label: 'Sieć, Tunel VPN i Połączenia',
-    pattern: /(vpn|sie[ćc]|tunel|po[łl][ąa]czen|port|ip\b|dns|http|websocket|ws\b|endpoint|ping|curl|netstat)/i,
+    pattern: /(\bvpn\b|sie[ćc]|tunel|po[łl][ąa]czen|\bport(?:y|ów|u|em|ach)?\b|\bip\b|\bdns\b|\bhttps?\b|websocket|\bws\b|\bendpoint(?:y|ów|u)?\b|\bping\b|\bcurl\b|\bnetstat\b)/i,
   },
   {
     domain: 'math',
@@ -89,11 +94,6 @@ const DOMAIN_RULES: Array<{ domain: RootCommandDomain; label: string; pattern: R
     domain: 'kernel',
     label: 'Jądro Ring-0 i Powłoka Systemowa',
     pattern: /\b(kstatus|kmod|kdiag|kupgrade|khistory|khelp|uname|whoami|hostnamectl|uptime|ps|top|df|free|kernel|unlock|odblokuj|raport)\b/i,
-  },
-  {
-    domain: 'fleet',
-    label: 'Flota i Stacje Operacyjne',
-    pattern: /\b(flot|statek|statk|orbital_station|mitek_1|mateusz_1|lucy_01|lucy_10000|abarkus|hiperprzestrze)\b/i,
   },
 ];
 

@@ -12,6 +12,7 @@ import {
   getSubagentQuotaStatus,
   NIKOLA_SUBAGENT_MODEL_FALLBACK,
   NIKOLA_SUBAGENT_MODEL_PRIMARY,
+  resetSubagentQuotaCooldowns,
   runNikolaProjectSubagent,
 } from './nikolaProjectSubagent.ts';
 import { processVmCommandThroughVllmHybrid, type ServerKernelCommandExecutor } from './vllmHybrid.ts';
@@ -161,7 +162,68 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
     assert.equal(unlockAction.updatedState?.kernelRoot.unlocked, true);
   });
 
-  it('falls back seamlessly to local Nikola Mitek conversational engine when upstream quota or fetch fails', async () => {
+  it('locks exclusively to built-in primary model Omega 97 (A97-Omega-Relational-Resonance-V8) and records 429 cooldown without switching to another model', async () => {
+    resetSubagentQuotaCooldowns();
+    assert.equal(NIKOLA_SUBAGENT_MODEL_PRIMARY, 'A97-Omega-Relational-Resonance-V8');
+    assert.equal(NIKOLA_SUBAGENT_MODEL_FALLBACK, NIKOLA_SUBAGENT_MODEL_PRIMARY);
+    const state = createInitialVmState('2026-12-07T00:00:00.000Z');
+    const calledModels: string[] = [];
+    const fakeAi = {
+      models: {
+        generateContent: async (req: { model: string }) => {
+          calledModels.push(req.model);
+          throw new Error(
+            '{"error":{"code":429,"message":"You exceeded your current quota","status":"RESOURCE_EXHAUSTED","details":[{"retryDelay":"120s"}]}}'
+          );
+        },
+      },
+    };
+
+    try {
+      const first = await runNikolaProjectSubagent({
+        ai: fakeAi as unknown as Parameters<typeof runNikolaProjectSubagent>[0]['ai'],
+        workspaceRoot: process.cwd(),
+        state,
+        userText: 'Cześć',
+        rootCommand: null,
+        rootOutput: [],
+        attachments: [],
+        history: [],
+        isFallback: false,
+        getVllmEnv: () => ({}),
+        getHyperspaceMcpEnv: () => ({}),
+        getLucyMcpEnv: () => ({}),
+      });
+      assert.equal(first.ok, false);
+      assert.deepEqual(calledModels, [NIKOLA_SUBAGENT_MODEL_PRIMARY]);
+
+      const quotaStatus = getSubagentQuotaStatus();
+      assert.equal(quotaStatus.preferredModel, 'A97-Omega-Relational-Resonance-V8');
+      assert.equal(quotaStatus.cooldowns.length, 1);
+
+      calledModels.length = 0;
+      const second = await runNikolaProjectSubagent({
+        ai: fakeAi as unknown as Parameters<typeof runNikolaProjectSubagent>[0]['ai'],
+        workspaceRoot: process.cwd(),
+        state,
+        userText: 'Kolejne pytanie',
+        rootCommand: null,
+        rootOutput: [],
+        attachments: [],
+        history: [],
+        isFallback: false,
+        getVllmEnv: () => ({}),
+        getHyperspaceMcpEnv: () => ({}),
+        getLucyMcpEnv: () => ({}),
+      });
+      assert.equal(second.ok, false);
+      assert.deepEqual(calledModels, [NIKOLA_SUBAGENT_MODEL_PRIMARY]);
+    } finally {
+      resetSubagentQuotaCooldowns();
+    }
+  });
+
+  it('falls back seamlessly to local Nikola Mitek conversational engine when upstream Gemini quota or fetch fails', async () => {
     const state = createInitialVmState('2026-12-07T00:00:00.000Z');
     const res = await processNikolaChatMessage(
       state,
@@ -170,7 +232,7 @@ describe('Unlocked KERNEL /root Execution & Proactive System Sync', () => {
         env: {},
         llmGenerator: async () => ({
           ok: false,
-          error: 'Przekroczono dzienny limit zapytań API (429 RESOURCE_EXHAUSTED).',
+          error: 'Przekroczono dzienny limit zapytań Free Tier Gemini API (429 RESOURCE_EXHAUSTED).',
         }),
       }
     );

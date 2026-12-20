@@ -49,6 +49,7 @@ export default defineConfig(() => {
         'three',
         'three/addons/controls/OrbitControls.js',
         'three/addons/environments/RoomEnvironment.js',
+        '@google/genai',
         'recharts',
         'react-markdown',
         'remark-gfm',

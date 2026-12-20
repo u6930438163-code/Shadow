@@ -638,8 +638,10 @@ export function applyHardenedSecurityHeaders(
   res: express.Response,
   options: { isApi?: boolean; isHttps?: boolean } = {}
 ): void {
-  res.removeHeader('X-Powered-By');
-  res.removeHeader('Server');
+  if (typeof res.removeHeader === 'function') {
+    res.removeHeader('X-Powered-By');
+    res.removeHeader('Server');
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-DNS-Prefetch-Control', 'off');

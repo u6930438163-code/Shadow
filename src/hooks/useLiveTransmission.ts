@@ -497,6 +497,14 @@ export interface LiveTransmissionApi {
   toggleOmnipointDaemon: (enable?: boolean) => void;
   updateOmnipointConfig: (patch: Partial<OmnipointDaemonConfig>) => void;
   recentOmnipointMutations: OmnipointMutationRecord[];
+  provisioningVm: boolean;
+  provisionMitek1Vm: (options?: {
+    vmName?: string;
+    vcpu?: number;
+    ramGb?: number;
+    vramGb?: number;
+    resetChat?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
 }
 
 function buildWsUrl(): string {
@@ -559,6 +567,7 @@ export function useLiveTransmission(
   const [proactiveBusy, setProactiveBusy] = useState(false);
   const [githubSyncing, setGithubSyncing] = useState(false);
   const [raidBusy, setRaidBusy] = useState(false);
+  const [provisioningVm, setProvisioningVm] = useState(false);
   const [subagentStatus, setSubagentStatus] = useState<SubagentNikolaStatusPayload | null>(null);
   const [aegis2SubagentStatus, setAegis2SubagentStatus] =
     useState<SubagentNikolaStatusPayload | null>(null);
@@ -3861,6 +3870,47 @@ export function useLiveTransmission(
     [flashNotice]
   );
 
+  const provisionMitek1Vm = useCallback(
+    async (opts?: {
+      vmName?: string;
+      vcpu?: number;
+      ramGb?: number;
+      vramGb?: number;
+      resetChat?: boolean;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      setProvisioningVm(true);
+      try {
+        const res = await shieldFetch('/api/mitek1-vm/provision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(opts ?? {}),
+        });
+        const data = await res.json();
+        if (data?.state) {
+          hasHydratedFromServerRef.current = true;
+          setState(data.state);
+        }
+        if (data?.ok) {
+          setErrorMessage(null);
+          flashNotice(
+            `Utworzono i podłączono ${data.state?.endpoint?.vmName ?? 'Mitek1_Linux_SI_VM'} na statku Mitek_1.`
+          );
+          return { ok: true };
+        }
+        const err = data?.error || 'Nie udało się utworzyć maszyny wirtualnej na Mitek_1.';
+        setErrorMessage(err);
+        return { ok: false, error: err };
+      } catch {
+        const err = 'Błąd połączenia podczas tworzenia maszyny wirtualnej na Mitek_1.';
+        setErrorMessage(err);
+        return { ok: false, error: err };
+      } finally {
+        setProvisioningVm(false);
+      }
+    },
+    [flashNotice]
+  );
+
   const omnipoint = useOmnipresentPointDaemon({
     state,
     updateState: setState,
@@ -3993,5 +4043,7 @@ export function useLiveTransmission(
     toggleOmnipointDaemon: omnipoint.toggleDaemon,
     updateOmnipointConfig: omnipoint.updateConfig,
     recentOmnipointMutations: omnipoint.recentMutations,
+    provisioningVm,
+    provisionMitek1Vm,
   };
 }

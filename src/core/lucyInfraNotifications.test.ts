@@ -154,13 +154,13 @@ describe('Lucy_01 Flagship Infrastructure SSH+MCP Notification Engine (Real Data
         ...emergencyRes.state.vllmHybrid,
         primary: {
           ...emergencyRes.state.vllmHybrid.primary,
-          vllmModel: 'unapproved-remote-model',
+          vllmModel: 'gemini-4-hydrogen',
         },
       },
     };
     const refreshed = refreshLiveInfraNotifications(updatedMetricsState, '2026-12-07T10:04:00.000Z');
     assert.ok(refreshed.lucyNotifications.items.some((i) => i.title.includes('ALARM GLOBALNY')));
-    assert.ok(refreshed.lucyNotifications.items.some((i) => i.title.includes('unapproved-remote-model')));
+    assert.ok(refreshed.lucyNotifications.items.some((i) => i.title.includes('gemini-4-hydrogen')));
     assert.ok(refreshed.lucyNotifications.items.some((i) => i.summary.includes('rev #99')));
     const refreshedIds = refreshed.lucyNotifications.items.map((i) => i.id);
     assert.equal(new Set(refreshedIds).size, refreshedIds.length);
