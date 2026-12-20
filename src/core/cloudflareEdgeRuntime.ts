@@ -1106,9 +1106,8 @@ export async function handleCloudflareApiRequest(
     const nowIso = new Date().toISOString();
     const isRootOrDirectCmd =
       isChatCheck(text) ||
-      Boolean(parsed.data.runAsRoot) ||
-      /^\/root\b/i.test(text) ||
-      /^(?:rotuj|tryb widmo|synchronizuj|odblokuj|migruj|lockdown)/i.test(text);
+      parsed.data.runAsRoot === true ||
+      /^\/root\b/i.test(text);
 
     let rootSummary: string | null = null;
     let replacementSession: CloudflareSessionPayload | undefined;
