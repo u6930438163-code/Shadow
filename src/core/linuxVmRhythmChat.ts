@@ -2579,7 +2579,7 @@ export function synthesizeLinuxVmRhythmReply(
         prevContext.includes('hamachi') ||
         prevContext.includes('sferyczn')
       ) {
-        followUpReply = `${namePrefix}już doprecyzowuję: pełna autonomia i topologia punktu sferycznego O(0) spinają cały \`Linux_Shadow_SI_VM\` oraz 6 podsystemów \`Mitek_1\` w jednym kroku zerowym bez opóźnień odcinkowych, dzięki czemu każdy węzeł widzi cały stan infrastruktury naraz, a Ty zachowujesz pełną kontrolę jednym poleceniem.`;
+        followUpReply = `${namePrefix}już doprecyzowuję: pełna autonomia i topologia punktu sferycznego O(0) spinają cały \`${state.endpoint.vmName}\` oraz 6 podsystemów \`${state.endpoint.stationName}\` w jednym kroku zerowym bez opóźnień odcinkowych, dzięki czemu każdy węzeł widzi cały stan infrastruktury naraz, a Ty zachowujesz pełną kontrolę jednym poleceniem.`;
       } else {
         const a97FollowUp = runA97OmegaNonStatisticalInference({
           userPrompt: effective,

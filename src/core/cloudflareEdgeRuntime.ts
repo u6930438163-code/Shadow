@@ -49,6 +49,9 @@ export interface CloudflareAssetsBinding {
 }
 
 export interface CloudflareEdgeEnv {
+  mitekSync?: (prior: VmTransmissionState['githubSync']) => Promise<{ok:boolean; githubSync: VmTransmissionState['githubSync']; status?:number; error?:string; matching?:boolean}>;
+  mitekChat?: (text:string) => Promise<string>;
+  DEPLOY_SHA?: string;
   ASSETS?: CloudflareAssetsBinding;
   SHADOW_STATE_KV?: CloudflareKvNamespace;
   SHADOW_ADMIN_TOKEN?: string;
@@ -203,18 +206,19 @@ function verifyEdgeReplayNonce(
 ): { allowed: true } | { allowed: false; reason: string } {
   const nonceHeader = request.headers.get('X-Shadow-Mesh-Nonce');
   if (!nonceHeader || !nonceHeader.trim()) {
-    return { allowed: true };
+    return { allowed: false, reason: 'Wymagany znacznik X-Shadow-Mesh-Nonce.' };
   }
   const nonce = nonceHeader.trim();
   if (!/^[a-f0-9]{16,64}$/i.test(nonce)) {
     return { allowed: false, reason: 'Nieprawidłowy format znacznika X-Shadow-Mesh-Nonce.' };
   }
   const tsHeader = request.headers.get('X-Shadow-Mesh-Ts');
-  if (tsHeader && tsHeader.trim()) {
-    const parsedTs = Number(tsHeader.trim());
-    if (!Number.isFinite(parsedTs) || Math.abs(nowMs - parsedTs) > REPLAY_WINDOW_MS) {
-      return { allowed: false, reason: 'Odrzucono żądanie spoza okna świeżości Anti-Replay.' };
-    }
+  if (!tsHeader || !tsHeader.trim()) {
+    return { allowed: false, reason: 'Wymagany znacznik czasu X-Shadow-Mesh-Ts.' };
+  }
+  const parsedTs = Number(tsHeader.trim());
+  if (!Number.isFinite(parsedTs) || Math.abs(nowMs - parsedTs) > REPLAY_WINDOW_MS) {
+    return { allowed: false, reason: 'Odrzucono żądanie spoza okna świeżości Anti-Replay.' };
   }
   for (const [key, seenAt] of isolateSeenNonces.entries()) {
     if (nowMs - seenAt > REPLAY_WINDOW_MS) {
@@ -300,10 +304,12 @@ function edgeJson(payload: unknown, status = 200): Response {
 
 function isSameOriginMutation(request: Request): boolean {
   const origin = request.headers.get('Origin');
-  if (!origin) return true;
+  const referer = request.headers.get('Referer');
+  const source = origin || referer;
+  if (!source) return false;
   try {
     const reqUrl = new URL(request.url);
-    const originUrl = new URL(origin);
+    const originUrl = new URL(source);
     return originUrl.origin === reqUrl.origin;
   } catch {
     return false;
@@ -614,19 +620,30 @@ export async function handleCloudflareApiRequest(
       return edgeJson({ ok: false, error: 'Zablokowano żądanie z obcego źródła (Origin).' }, 403);
     }
     const configuredAdminToken = env.SHADOW_ADMIN_TOKEN?.trim() || '';
-    if (configuredAdminToken) {
-      const authHeader = request.headers.get('Authorization') || '';
-      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-      if (!bearer || !(await timingSafeStringEqual(bearer, configuredAdminToken))) {
-        return edgeJson(
-          {
-            ok: false,
-            authRequired: true,
-            error: 'Wymagany prawidłowy token administratora (SHADOW_ADMIN_TOKEN w Cloudflare Secrets).',
-          },
-          401
-        );
-      }
+    if (!configuredAdminToken) {
+      return edgeJson(
+        { ok: false, authRequired: true, error: 'SHADOW_ADMIN_TOKEN nie jest skonfigurowany.' },
+        503
+      );
+    }
+    const authHeader = request.headers.get('Authorization') || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!bearer || !(await timingSafeStringEqual(bearer, configuredAdminToken))) {
+      return edgeJson(
+        {
+          ok: false,
+          authRequired: true,
+          error: 'Wymagany prawidłowy token administratora (SHADOW_ADMIN_TOKEN w Cloudflare Secrets).',
+        },
+        401
+      );
+    }
+    const replayDecision = verifyEdgeReplayNonce(request);
+    if (!replayDecision.allowed) {
+      return edgeJson(
+        { ok: false, reasonCode: 'REPLAY_BLOCKED', error: replayDecision.reason },
+        403
+      );
     }
     const epoch = await loadKeyEpoch(env);
     const session = await issueEdgeSessionToken(env, epoch);
@@ -674,6 +691,11 @@ export async function handleCloudflareApiRequest(
   }
 
   let state = await loadVmState(env);
+  if (env.mitekSync && state.githubSync && (state.githubSync.repoName !== 'Mitek_1' || state.githubSync.localHeadSha !== env.DEPLOY_SHA)) {
+    const initial = await env.mitekSync(state.githubSync);
+    state = { ...state, githubSync: initial.githubSync };
+    isolateVmState = state;
+  }
   const lambdaOs = state.lambdaOs ?? createInitialLambdaOsState();
 
   // GET /api/state
@@ -988,6 +1010,11 @@ export async function handleCloudflareApiRequest(
   if ((pathname === '/api/sync' || pathname === '/api/system/sync') && method === 'POST') {
     const parsed = await readSafeJsonBody(request);
     if (!parsed.ok) return edgeJson({ ok: false, error: parsed.error }, parsed.status);
+    if (env.mitekSync) {
+      const result = await env.mitekSync(state.githubSync);
+      if (!result.ok) return edgeJson(result,result.status || 502);
+      state = {...state,githubSync:result.githubSync};
+    }
     const nowIso = new Date().toISOString();
     state = await saveVmState(env, {
       ...state,
@@ -1098,28 +1125,21 @@ export async function handleCloudflareApiRequest(
   }
 
   // GET /api/github/status & POST /api/github/{sync,config}
-  if (pathname === '/api/github/status' && method === 'GET') {
-    return edgeJson({ ok: true, githubSync: state.githubSync, raidMirror: state.raidMirror });
-  }
-  if ((pathname === '/api/github/sync' || pathname === '/api/github/config') && method === 'POST') {
-    const nowIso = new Date().toISOString();
-    state = await saveVmState(env, {
-      ...state,
-      lastSyncedAt: nowIso,
-      syncRevision: state.syncRevision + 1,
-    });
-    return edgeJson({
-      ok: true,
-      message: `Konfiguracja automatycznej obustronnej synchronizacji GitHub (${state.githubSync?.owner ?? 'u6930438163-code'}/${state.githubSync?.repoName ?? 'Shadow'}) zapisana na Cloudflare Edge.`,
-      state,
-    });
+  if ((pathname === '/api/github/status' && method === 'GET') ||
+      ((pathname === '/api/github/sync' || pathname === '/api/github/config') && method === 'POST')) {
+    if (!env.mitekSync) return edgeJson({ok:false,error:'Brak integracji GitHub.'},503);
+    const result = await env.mitekSync(state.githubSync);
+    state = { ...state, githubSync: result.githubSync };
+    if (method === 'POST' && result.ok) state = await saveVmState(env,state);
+    return edgeJson({...result, state, raidMirror:state.raidMirror,
+      message:result.error || (result.matching ? 'Wdrożenie zgodne z main.' : 'Wdrożenie różni się od main.')},result.status || 200);
   }
 
   // POST /api/chat & POST /api/chat/send & POST /api/chat/clear
   if ((pathname === '/api/chat' || pathname === '/api/chat/send') && method === 'POST') {
     const parsed = await readSafeJsonBody(request);
     if (!parsed.ok) return edgeJson({ ok: false, error: parsed.error }, parsed.status);
-    const text = typeof parsed.data.text === 'string' ? parsed.data.text.trim().slice(0, 4000) : '';
+    const text = typeof parsed.data.text === 'string' ? parsed.data.text.trim().slice(0, 120000) : '';
     if (!text) return edgeJson({ ok: false, error: 'Wiadomość nie może być pusta.' }, 400);
 
     const nowIso = new Date().toISOString();
@@ -1147,7 +1167,7 @@ export async function handleCloudflareApiRequest(
       timestamp: nowIso,
     };
 
-    const geminiReply = rootSummary
+    const geminiReply = !rootSummary && env.mitekChat ? await env.mitekChat(text) : rootSummary
       ? null
       : await callEdgeGeminiReply(
           env,
@@ -1185,8 +1205,8 @@ export async function handleCloudflareApiRequest(
       state,
       chatMessages: state.chatMessages,
       reply: aiMsg,
-      liveSynced: true,
-      liveSyncSummary: rootSummary || `Zsynchronizowano globalnie (rewizja #${state.syncRevision})`,
+      liveSynced: false,
+      liveSyncSummary: rootSummary || 'Status repozytorium: /gh status',
       linuxVmSubagent: buildEdgeSubagentStatus(env, state),
       ...(replacementSession ? { replacementSession } : {}),
     });

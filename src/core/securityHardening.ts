@@ -56,8 +56,12 @@ export function stripUnsafeObjectKeys<T>(
   onBlockedKey?: (key: string) => void,
   depth = 0
 ): T {
-  if (depth > 24 || input === null || typeof input !== 'object') {
+  if (input === null || typeof input !== 'object') {
     return input;
+  }
+  if (depth > 24) {
+    onBlockedKey?.('[maximum JSON depth]');
+    return (Array.isArray(input) ? [] : {}) as T;
   }
   if (Array.isArray(input)) {
     return input.map((item) => stripUnsafeObjectKeys(item, onBlockedKey, depth + 1)) as unknown as T;
@@ -163,7 +167,7 @@ export function verifyAndNormalizeSoleOperator(
 
   // Reject any attempt to impersonate AI entities, VM hosts, system roles, or foreign operators
   if (
-    ANTI_IMPERSONATION_SPOOF_RE.test(clean) ||
+    (normalized !== 'operator' && ANTI_IMPERSONATION_SPOOF_RE.test(clean)) ||
     /shadow|linux_shadow|aegis|nikol|mitek_1|lucy_|impersonat|podszyw/i.test(normalized)
   ) {
     return {
@@ -216,7 +220,10 @@ export class AntiEavesdropShield {
   private readonly sessionTtlMs: number;
 
   constructor(sessionTtlMs = 12 * 60 * 60 * 1000) {
-    this.channelSecret = crypto.randomBytes(32);
+    const configured = process.env.SESSION_SECRET?.trim();
+    this.channelSecret = configured && configured.length >= 32
+      ? crypto.createHmac('sha256', configured).update('mitek/operator/v1').update(crypto.randomBytes(32)).digest()
+      : crypto.randomBytes(32);
     this.sessionTtlMs = Math.max(60_000, sessionTtlMs);
   }
 
@@ -280,8 +287,8 @@ export class AntiEavesdropShield {
     };
 
     if (this.sessions.size >= 128) {
-      const oldest = this.sessions.keys().next().value;
-      if (oldest && oldest !== this.pinnedSessionId) {
+      const oldest = Array.from(this.sessions.keys()).find((id) => id !== this.pinnedSessionId);
+      if (oldest) {
         this.sessions.delete(oldest);
       }
     }
@@ -424,7 +431,10 @@ export class AntiEavesdropShield {
     replacementSession: { sessionId: string; token: string; expiresAtMs: number; keyEpoch: number } | null;
   } {
     const wasLocked = this.exclusiveSessionLock;
-    this.channelSecret = crypto.randomBytes(32);
+    const configured = process.env.SESSION_SECRET?.trim();
+    this.channelSecret = configured && configured.length >= 32
+      ? crypto.createHmac('sha256', configured).update('mitek/operator/v1').update(crypto.randomBytes(32)).digest()
+      : crypto.randomBytes(32);
     this.keyEpoch += 1;
     this.sessions.clear();
     this.pinnedSessionId = null;
@@ -776,7 +786,7 @@ export class HardwareAntiReplayVerifier {
     const consumeNonce = options.consumeNonce !== false;
 
     // 1. Freshness window check
-    if (Math.abs(nowMs - frame.tsMs) > this.maxWindowMs) {
+    if (!Number.isFinite(frame.tsMs) || Math.abs(nowMs - frame.tsMs) > this.maxWindowMs) {
       return {
         valid: false,
         code: 'EXPIRED_TIMESTAMP',
@@ -874,11 +884,14 @@ export class HttpMeshNonceReplayGuard {
     if (typeof nonceHeader !== 'string' || !nonceHeader.trim()) {
       return { allowed: true };
     }
-    const nonce = nonceHeader.trim();
+    const nonce = nonceHeader.trim().toLowerCase();
     if (!/^[a-f0-9]{16,64}$/i.test(nonce)) {
       return { allowed: false, reason: 'Nieprawidłowy format kryptograficznego znacznika X-Shadow-Mesh-Nonce.' };
     }
-    if (typeof tsHeader === 'string' && tsHeader.trim()) {
+    if (typeof tsHeader !== 'string' || !tsHeader.trim()) {
+      return { allowed: false, reason: 'Brak znacznika czasu Anti-Replay.' };
+    }
+    {
       const parsedTs = Number(tsHeader.trim());
       if (!Number.isFinite(parsedTs) || Math.abs(nowMs - parsedTs) > this.maxWindowMs) {
         return { allowed: false, reason: 'Odrzucono żądanie spoza okna świeżości Anti-Replay (X-Shadow-Mesh-Ts).' };

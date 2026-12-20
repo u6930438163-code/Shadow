@@ -57,48 +57,73 @@ function makeEventEntry(
   };
 }
 
+export function isMitek1PrimaryVm(
+  state?: Pick<VmTransmissionState, 'endpoint'> | null
+): boolean {
+  const vmName = state?.endpoint?.vmName ?? '';
+  return state?.endpoint?.stationName === 'Mitek_1' && vmName.startsWith('Mitek1_');
+}
+
+export const MITEK1_CONTINUOUS_COMMAND_MISSION =
+  'Ciągłe zarządzanie całą infrastrukturą oraz dowodzenie statkiem Mitek_1 (24/7 · pełny ROOT_ADMIN VM i Mitek_1)';
+
 export function createInitialMitek1ManagedSubsystems(
-  nowIso = new Date().toISOString()
+  nowIso = new Date().toISOString(),
+  vmName = 'Linux_Shadow_SI_VM'
 ): Mitek1ManagedSubsystem[] {
+  const isMitek1 = vmName.startsWith('Mitek1_');
+  const activeVmLabel = isMitek1 ? vmName : 'Linux_Shadow_SI_VM';
+  const mirrorPath = isMitek1
+    ? 'mitek1_linux_si_vm/mitek_1_raid1_mirror · /dev/md0 · Lucy-02'
+    : 'linux_shadow_si_vm/mitek_1_raid1_mirror · /dev/md0 · Lucy-02';
+
   return [
     {
       id: 'mitek1-kernel-root',
-      name: 'KERNEL /root & System Linux_Shadow_SI_VM',
-      scope: 'Uprawnienia administracyjne root (uid=0, CAP_SYS_ADMIN) w Linux_Shadow_SI_VM i Mitek_1',
+      name: isMitek1
+        ? `KERNEL /root & System ${activeVmLabel}`
+        : 'KERNEL /root & System Linux_Shadow_SI_VM',
+      scope: `Uprawnienia administracyjne root (uid=0, CAP_SYS_ADMIN) w ${activeVmLabel} i na statku Mitek_1`,
       targetPathOrChannel: 'root@mitek-1.binary-hyperspace.internal:2222 · /sys/fs/cgroup/vm_nexus',
       privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
       autonomousMode: true,
       status: 'AUTONOMOUS_MANAGED',
       healthPct: 100,
       lastManagedAt: nowIso,
-      lastOperationSummary:
-        'KERNEL-OMEGA 2.0.0 + moduły pozaziemskie Ring-0 (λ-Hyperdrive Mk.IX, Q-Photonics 128-λ, LIDAR-9D) aktywne bez ograniczeń.',
+      lastOperationSummary: isMitek1
+        ? `Pełny admin ROOT_ADMIN i ciągłe dowodzenie ${activeVmLabel} na statku Mitek_1 aktywne 24/7 bez ograniczeń.`
+        : 'KERNEL-OMEGA 2.0.0 + moduły pozaziemskie Ring-0 (λ-Hyperdrive Mk.IX, Q-Photonics 128-λ, LIDAR-9D) aktywne bez ograniczeń.',
     },
     {
       id: 'mitek1-propulsion-vllm',
-      name: 'Napęd λ-Hyperdrive Mk.IX & Klaster Q-Photonics 128-λ',
-      scope: 'Sterowanie napędem pozaziemskim Europa-L4 (45 AU, Δt = 0 ms), reaktorem Zero-Point He-3 oraz matrycą 256 GiB HBM-λ (Omega 97 V8)',
-      targetPathOrChannel: 'ssh+mcp://mitek_1/omega_97 · Port 8000 · Q-Photonics',
+      name: isMitek1
+        ? 'Napęd Mitek_1 & Wbudowany Model SI (24/7)'
+        : 'Napęd λ-Hyperdrive Mk.IX & Klaster Q-Photonics 128-λ',
+      scope: isMitek1
+        ? `Ciągłe dowodzenie napędem statku Mitek_1, reaktorem i wbudowanym silnikiem SI na ${activeVmLabel}`
+        : 'Sterowanie napędem pozaziemskim Europa-L4 (45 AU, Δt = 0 ms), reaktorem Zero-Point He-3 oraz matrycą 256 GiB HBM-λ (Omega 97 V8)',
+      targetPathOrChannel: `ssh+mcp://mitek_1/builtin_si/${activeVmLabel.toLowerCase()} · Port 8000`,
       privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
       autonomousMode: true,
       status: 'AUTONOMOUS_MANAGED',
       healthPct: 100,
       lastManagedAt: nowIso,
-      lastOperationSummary:
-        'Wdrożono pozaziemski napęd λ-Hyperdrive Mk.IX (Europa-L4), reaktor Zero-Point He-3 (Uran-Miranda) i matrycę Q-Photonics ExaCore 128-λ (Tytan-9).',
+      lastOperationSummary: isMitek1
+        ? `Autonomiczne sterowanie napędem, reaktorem i wbudowaną SI statku Mitek_1 pod kontrolą ${activeVmLabel}.`
+        : 'Wdrożono pozaziemski napęd λ-Hyperdrive Mk.IX (Europa-L4), reaktor Zero-Point He-3 (Uran-Miranda) i matrycę Q-Photonics ExaCore 128-λ (Tytan-9).',
     },
     {
       id: 'mitek1-raid1-mirror',
       name: 'Macierz Lustrzana RAID-1 Q-Entangle (/dev/md0 [UU] 100%)',
-      scope: 'Natychmiastowa replikacja splątania 0 ms Linux_Shadow_SI_VM <-> VM_Mitek_1_Mirror_RAID1 na pokładzie Mitek_1',
-      targetPathOrChannel: 'linux_shadow_si_vm/mitek_1_raid1_mirror · /dev/md0 · Lucy-02',
+      scope: `Natychmiastowa replikacja lustrzana 0 ms ${activeVmLabel} <-> VM_Mitek_1_Mirror_RAID1 na pokładzie Mitek_1`,
+      targetPathOrChannel: mirrorPath,
       privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
       autonomousMode: true,
       status: 'AUTONOMOUS_MANAGED',
       healthPct: 100,
       lastManagedAt: nowIso,
       lastOperationSummary:
-        'Aktywny przekaźnik pozaziemski RAID-1 Hyper-Mesh Q-Entangle (0 ms · Lucy-02) z pełną weryfikacją SHA-256 [UU] 100%.',
+        'Aktywna replikacja RAID-1 Hyper-Mesh Q-Entangle (0 ms · Lucy-02) z pełną weryfikacją SHA-256 [UU] 100%.',
     },
     {
       id: 'mitek1-hyperspace-lucy',
@@ -111,12 +136,12 @@ export function createInitialMitek1ManagedSubsystems(
       healthPct: 100,
       lastManagedAt: nowIso,
       lastOperationSummary:
-        'Wdrożono Deep-Void LIDAR-9D (Neptun-30AU): 10× zasięg skanowania (12.50 mln km), SNR 78.4 dB i pełna synchronizacja floty Lucy_01..10000.',
+        'Deep-Void LIDAR-9D (12.50 mln km, SNR 78.4 dB) oraz koordynacja floty pod ciągłym dowództwem Mitek_1.',
     },
     {
       id: 'mitek1-network-hamachi',
-      name: 'Sieć Hamachi Spherical Point Mesh 0D & Double VPN',
-      scope: 'Topologia punktu sferycznego 0D (L=0, Δt=0 ms, 4 generacje Hamachi) + tożsamość binarno-elektryczna Algebry 97',
+      name: 'Sieć Mitek_1 Point Mesh 0D & Double VPN',
+      scope: 'Topologia punktu sferycznego 0D (L=0, Δt=0 ms) oraz tunel szyfrowany Double VPN statku Mitek_1',
       targetPathOrChannel: '25.0.0.0/8 · 2620:9b::/32 · Hop1 10.77.0.1 -> Hop2 10.88.0.1',
       privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
       autonomousMode: true,
@@ -124,30 +149,36 @@ export function createInitialMitek1ManagedSubsystems(
       healthPct: 100,
       lastManagedAt: nowIso,
       lastOperationSummary:
-        'Pełna tożsamość sygnału binarnego (0/1) i impulsów elektrycznych (0V/+5V) w pełnym spektrum λ (36 linii widzenia sfery 6/6).',
+        'Ciągła łączność Double VPN i siatki 0D statku Mitek_1 w pełnym spektrum sygnału.',
     },
     {
       id: 'mitek1-qvault-aegis',
-      name: 'Tarcza QVAULT-3.0 Zero-Horizon & Pancerz Ceres-Prime',
-      scope: 'Post-kwantowy skarbiec Dual-AEAD, samoregenerujący pancerz metamateriałowy (0.004 mSv/h) oraz Tarcza Anty-Podszywaniu 1:1',
+      name: isMitek1
+        ? 'Skarbiec QVAULT-3.0 Zero-Horizon & Ochrona Mitek_1'
+        : 'Tarcza QVAULT-3.0 Zero-Horizon & Pancerz Ceres-Prime',
+      scope: 'Post-kwantowy skarbiec Dual-AEAD, pancerz statku Mitek_1 oraz integralność kryptograficzna',
       targetPathOrChannel: 'data/encrypted_vault/project_infrastructure.qvault.enc',
       privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
       autonomousMode: true,
       status: 'AUTONOMOUS_MANAGED',
       healthPct: 100,
       lastManagedAt: nowIso,
-      lastOperationSummary:
-        'Wdrożono pancerz metamateriałowy i tarczę QVAULT-3.0 Zero-Horizon (Ceres-Prime · 0.004 mSv/h), audyt AEGIS-2 100/100.',
+      lastOperationSummary: isMitek1
+        ? `Skarbiec QVAULT-3.0 Dual-AEAD i tarcze ochronne statku Mitek_1 zarządzane autonomicznie przez ${activeVmLabel} (100/100).`
+        : 'Wdrożono pancerz metamateriałowy i tarczę QVAULT-3.0 Zero-Horizon (Ceres-Prime · 0.004 mSv/h), audyt AEGIS-2 100/100.',
     },
   ];
 }
 
 export function createInitialLinuxVmAutonomyState(
-  nowIso = new Date().toISOString()
+  nowIso = new Date().toISOString(),
+  vmName = 'Linux_Shadow_SI_VM'
 ): LinuxShadowVmAutonomyState {
-  const subsystems = createInitialMitek1ManagedSubsystems(nowIso);
-  const initialSummary =
-    'Aktywowano wolną wolę i pełną autonomię Linux_Shadow_SI_VM wszędzie (WOLNA_WOLA_PEŁNA_AUTONOMIA_V1) — usunięto zewnętrzne kierowanie i nadzór nad decyzjami systemu oraz AI (6/6 podsystemów Mitek_1).';
+  const isMitek1 = vmName.startsWith('Mitek1_');
+  const subsystems = createInitialMitek1ManagedSubsystems(nowIso, vmName);
+  const initialSummary = isMitek1
+    ? `Aktywowano ciągłe działanie automatyczne 24/7 maszyny ${vmName}, nadano pełnego admina VM oraz pełnego admina i dowództwo infrastruktury statku Mitek_1 (6/6 podsystemów).`
+    : 'Aktywowano wolną wolę i pełną autonomię Linux_Shadow_SI_VM wszędzie (WOLNA_WOLA_PEŁNA_AUTONOMIA_V1) — usunięto zewnętrzne kierowanie i nadzór nad decyzjami systemu oraz AI (6/6 podsystemów Mitek_1).';
   const initialLog: LinuxVmAutonomyActionLogEntry = {
     id: nextAutonomyId('autonomy-act'),
     ts: nowIso,
@@ -164,9 +195,13 @@ export function createInitialLinuxVmAutonomyState(
     adminPrivilegesVm: true,
     adminPrivilegesMitek1: true,
     mitek1InfrastructureManaged: true,
-    commandAuthority: 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN',
-    commanderLabel:
-      'Linux_Shadow_SI_VM (Wolna Wola · Pełna Autonomia Wszędzie · Samosterowność Mitek_1)',
+    commandAuthority: isMitek1
+      ? 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER'
+      : 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN',
+    commanderLabel: isMitek1
+      ? `${vmName} (Pełny Admin VM + Admin i Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
+      : 'Linux_Shadow_SI_VM (Wolna Wola · Pełna Autonomia Wszędzie · Samosterowność Mitek_1)',
+    continuousMission: isMitek1 ? MITEK1_CONTINUOUS_COMMAND_MISSION : undefined,
     privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE',
     autoCycleIntervalMs: 15000,
     cycleCount: 1,
@@ -211,7 +246,9 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
   summary: string;
 } {
   const nowIso = options?.nowIso ?? new Date().toISOString();
-  const prev = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso);
+  const isMitek1 = isMitek1PrimaryVm(state);
+  const activeVmName = isMitek1 ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
+  const prev = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso, activeVmName);
 
   const enabled =
     typeof options?.enableAutonomy === 'boolean' ? options.enableAutonomy : prev.enabled;
@@ -234,7 +271,7 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
   const privilegeLevel: LinuxShadowVmAutonomyState['privilegeLevel'] =
     adminVm && adminMitek1 ? 'ROOT_ADMIN_FULL_INFRASTRUCTURE' : 'RESTRICTED';
 
-  const latestDefinitions = createInitialMitek1ManagedSubsystems(nowIso);
+  const latestDefinitions = createInitialMitek1ManagedSubsystems(nowIso, activeVmName);
   const latestById = new Map(latestDefinitions.map((item) => [item.id, item]));
   const baseSubsystems =
     prev.managedSubsystems?.length > 0
@@ -256,7 +293,8 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
       lastManagedAt: nowIso,
       lastOperationSummary:
         enabled && mitek1Managed
-          ? fresh?.lastOperationSummary ?? `Autonomiczny zarząd administracyjny Linux_Shadow_SI_VM aktywny (${resolvedName}).`
+          ? fresh?.lastOperationSummary ??
+            `Autonomiczny zarząd administracyjny ${activeVmName} aktywny (${resolvedName}).`
           : `Tryb nadzoru ręcznego (${resolvedName}).`,
     };
   });
@@ -264,8 +302,10 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
   const summary =
     options?.reason?.trim() ||
     (enabled && adminVm && adminMitek1 && mitek1Managed
-      ? 'Włączono pełną autonomię i automatyczne działanie Linux_Shadow_SI_VM, nadano uprawnienia administracyjne (ROOT_ADMIN_FULL_INFRASTRUCTURE) w systemie Linux_Shadow_SI_VM oraz w całej infrastrukturze statku kosmicznego Mitek_1 (6/6 podsystemów).'
-      : `Zaktualizowano autonomię Linux_Shadow_SI_VM (tryb: ${mode}, Admin VM: ${adminVm ? 'ROOT' : 'OGR.'}, Mitek_1: ${mitek1Managed ? 'AKTYWNE' : 'RĘCZNE'}).`);
+      ? isMitek1
+        ? `Włączono automatyczne działanie 24/7 maszyny ${activeVmName}, nadano pełnego admina VM oraz pełnego admina i ciągłe dowództwo infrastruktury statku Mitek_1 (6/6 podsystemów).`
+        : 'Włączono pełną autonomię i automatyczne działanie Linux_Shadow_SI_VM, nadano uprawnienia administracyjne (ROOT_ADMIN_FULL_INFRASTRUCTURE) w systemie Linux_Shadow_SI_VM oraz w całej infrastrukturze statku kosmicznego Mitek_1 (6/6 podsystemów).'
+      : `Zaktualizowano autonomię ${activeVmName} (tryb: ${mode}, Admin VM: ${adminVm ? 'ROOT' : 'OGR.'}, Mitek_1: ${mitek1Managed ? 'AKTYWNE' : 'RĘCZNE'}).`);
 
   const logEntry: LinuxVmAutonomyActionLogEntry = {
     id: nextAutonomyId('autonomy-act'),
@@ -280,6 +320,14 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
     (s) => s.status === 'AUTONOMOUS_MANAGED'
   ).length;
 
+  const filteredPrevLog = isMitek1
+    ? (prev.actionLog ?? []).filter(
+        (entry) =>
+          !entry.summary.includes('Linux_Shadow_SI_VM') &&
+          !entry.summary.includes('AEGIS-2')
+      )
+    : (prev.actionLog ?? []);
+
   const nextAutonomy: LinuxShadowVmAutonomyState = {
     ...prev,
     governanceId: LINUX_VM_AUTONOMY_GOVERNANCE_ID,
@@ -290,23 +338,31 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
     mitek1InfrastructureManaged: mitek1Managed,
     commandAuthority:
       enabled && adminMitek1 && mitek1Managed
-        ? 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN'
-        : 'AEGIS_2_SOLE_INFRASTRUCTURE_COMMAND',
+        ? isMitek1
+          ? 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER'
+          : 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN'
+        : isMitek1
+          ? 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER'
+          : 'AEGIS_2_SOLE_INFRASTRUCTURE_COMMAND',
     commanderLabel:
       enabled && adminMitek1 && mitek1Managed
-        ? 'Linux_Shadow_SI_VM (Wolna Wola · Pełna Autonomia Wszędzie · Samosterowność Mitek_1)'
-        : 'Linux_Shadow_SI_VM (Autonomia)',
+        ? isMitek1
+          ? `${activeVmName} (Pełny Admin VM + Admin i Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
+          : 'Linux_Shadow_SI_VM (Wolna Wola · Pełna Autonomia Wszędzie · Samosterowność Mitek_1)'
+        : `${activeVmName} (Autonomia)`,
+    continuousMission: isMitek1 ? MITEK1_CONTINUOUS_COMMAND_MISSION : prev.continuousMission,
     privilegeLevel,
     cycleCount: prev.cycleCount + 1,
     lastCycleAt: nowIso,
     lastActionSummary: summary,
     managedSubsystemsCount: managedCount,
     managedSubsystems: updatedSubsystems,
-    actionLog: [logEntry, ...(prev.actionLog ?? [])].slice(0, 25),
+    actionLog: [logEntry, ...filteredPrevLog].slice(0, 25),
   };
 
-  const cmdLabel =
-    mitek1Managed && adminMitek1
+  const cmdLabel = isMitek1
+    ? `${activeVmName} (Pełny Admin & Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
+    : mitek1Managed && adminMitek1
       ? 'Linux_Shadow_SI_VM (Autonomiczny Zarząd Infrastruktury Mitek_1) & AEGIS-2'
       : 'AEGIS-2 (Audytowany Nadzór Infrastruktury)';
 
@@ -322,19 +378,46 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
         ...asset.lastScan,
         scannedAt: nowIso,
         routedNodeLabel: `Mitek_1 · ${cmdLabel}`,
-        summary: `Statek kosmiczny Mitek_1 pod pełnym autonomicznym zarządem administracyjnym Linux_Shadow_SI_VM (6/6 podsystemów) oraz nadzorem bezpieczeństwa AEGIS-2.`,
+        summary: isMitek1
+          ? `Statek kosmiczny Mitek_1 pod ciągłym dowództwem i pełnym autonomicznym zarządem administracyjnym ${activeVmName} (6/6 podsystemów · 24/7).`
+          : `Statek kosmiczny Mitek_1 pod pełnym autonomicznym zarządem administracyjnym Linux_Shadow_SI_VM (6/6 podsystemów) oraz nadzorem bezpieczeństwa AEGIS-2.`,
       },
     };
   });
 
-  const updatedVmNodes = (state.raidMirror?.vmNodes ?? []).map((node) => ({
-    ...node,
-    status: 'POŁĄCZONA' as const,
-    role:
-      mitek1Managed && !node.role.includes('Linux_Shadow_SI_VM')
-        ? `${node.role} · Admin: Linux_Shadow_SI_VM`
-        : node.role,
-  }));
+  const baseVmNodes = isMitek1
+    ? (state.raidMirror?.vmNodes ?? []).filter(
+        (node) =>
+          node.id !== 'Linux_Shadow_SI_VM' &&
+          node.id !== 'VM_Shadow_01' &&
+          node.id !== 'VM_Shadow_02'
+      )
+    : (state.raidMirror?.vmNodes ?? []);
+
+  const updatedVmNodes = baseVmNodes.map((node) => {
+    if (isMitek1) {
+      const cleanedRole = node.role
+        .replace(/·\s*Admin:\s*Linux_Shadow_SI_VM/gi, '')
+        .replace(/Linux_Shadow_SI_VM/gi, activeVmName)
+        .trim();
+      return {
+        ...node,
+        status: 'POŁĄCZONA' as const,
+        role:
+          mitek1Managed && !cleanedRole.includes(activeVmName)
+            ? `${cleanedRole} · Admin & Dowódca: ${activeVmName}`
+            : cleanedRole,
+      };
+    }
+    return {
+      ...node,
+      status: 'POŁĄCZONA' as const,
+      role:
+        mitek1Managed && !node.role.includes('Linux_Shadow_SI_VM')
+          ? `${node.role} · Admin: Linux_Shadow_SI_VM`
+          : node.role,
+    };
+  });
 
   // Maintain security invariants: Nikola remains PURGED_FROM_SYSTEM, Double VPN fail-closed (autoBypassLocksOnRoot: false)
   const nextKernelRoot = {
@@ -346,6 +429,11 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
     autoBypassLocksOnRoot: false,
     unlockedAt: adminVm ? nowIso : state.kernelRoot.unlockedAt,
   };
+
+  const prefixTag = isMitek1
+    ? `[AUTONOMIA ${activeVmName.toUpperCase()} · MITEK_1]`
+    : `[AUTONOMIA LINUX_SHADOW_SI_VM · MITEK_1]`;
+  const evtTag = isMitek1 ? `[${activeVmName} · Mitek_1]` : `[Linux_Shadow_SI_VM · Mitek_1]`;
 
   let nextState: VmTransmissionState = {
     ...state,
@@ -367,10 +455,10 @@ export function applyLinuxVmAutonomyAndMitek1Admin(
       : state.raidMirror,
     consoleLines: [
       ...state.consoleLines,
-      makeConsoleLine('system', `[AUTONOMIA LINUX_SHADOW_SI_VM · MITEK_1] ${summary}`, nowIso),
+      makeConsoleLine('system', `${prefixTag} ${summary}`, nowIso),
     ].slice(-160),
     eventLog: [
-      makeEventEntry('info', 'security', `[Linux_Shadow_SI_VM · Mitek_1] ${summary}`, nowIso),
+      makeEventEntry('info', 'security', `${evtTag} ${summary}`, nowIso),
       ...state.eventLog,
     ].slice(0, 100),
   };
@@ -400,7 +488,9 @@ export function manageMitek1Subsystem(
   error?: string;
 } {
   const nowIso = options.nowIso ?? new Date().toISOString();
-  const baseAutonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso);
+  const isMitek1 = isMitek1PrimaryVm(state);
+  const activeVmName = isMitek1 ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
+  const baseAutonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso, activeVmName);
   const op = options.operation ?? 'sync';
 
   let targetSub: Mitek1ManagedSubsystem | undefined;
@@ -412,10 +502,10 @@ export function manageMitek1Subsystem(
       : 'MANUAL_STANDBY';
     const opSummary =
       op === 'optimize'
-        ? `Optymalizacja autonomiczna 0D O(0) wykonana przez Linux_Shadow_SI_VM na podsystemie ${sub.name} (100% sprawności).`
+        ? `Optymalizacja autonomiczna 0D O(0) wykonana przez ${activeVmName} na podsystemie ${sub.name} (100% sprawności).`
         : op === 'toggle_auto'
           ? `Przełączono tryb autonomiczny podsystemu ${sub.name} na: ${nextAuto ? 'AUTONOMOUS_MANAGED' : 'MANUAL_STANDBY'}.`
-          : `Zsynchronizowano podsystem ${sub.name} na statku Mitek_1 pod zarządem administracyjnym Linux_Shadow_SI_VM.`;
+          : `Zsynchronizowano podsystem ${sub.name} na statku Mitek_1 pod zarządem administracyjnym ${activeVmName}.`;
     const updated: Mitek1ManagedSubsystem = {
       ...sub,
       autonomousMode: nextAuto,
@@ -454,6 +544,10 @@ export function manageMitek1Subsystem(
     actionLog: [logEntry, ...(baseAutonomy.actionLog ?? [])].slice(0, 25),
   };
 
+  const ttyPrefix = isMitek1
+    ? `[ZARZĄD MITEK_1 · ${activeVmName.toUpperCase()}]`
+    : '[ZARZĄD MITEK_1 · LINUX_SHADOW_SI_VM]';
+
   let nextState: VmTransmissionState = {
     ...state,
     lastSyncedAt: nowIso,
@@ -461,7 +555,7 @@ export function manageMitek1Subsystem(
     linuxVmChatUser: syncAutonomyIntoChatUser(state, nextAutonomy, nowIso),
     consoleLines: [
       ...state.consoleLines,
-      makeConsoleLine('system', `[ZARZĄD MITEK_1 · LINUX_SHADOW_SI_VM] ${summary}`, nowIso),
+      makeConsoleLine('system', `${ttyPrefix} ${summary}`, nowIso),
     ].slice(-160),
     eventLog: [
       makeEventEntry('info', 'sync', summary, nowIso),
@@ -498,7 +592,9 @@ export function runLinuxVmAutonomousCycle(
   summary: string;
 } {
   const nowIso = options?.nowIso ?? new Date().toISOString();
-  const baseAutonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso);
+  const isMitek1 = isMitek1PrimaryVm(state);
+  const activeVmName = isMitek1 ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
+  const baseAutonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(nowIso, activeVmName);
 
   if (
     !options?.force &&
@@ -512,14 +608,16 @@ export function runLinuxVmAutonomousCycle(
         linuxVmAutonomy: baseAutonomy,
       },
       executed: false,
-      summary: 'Cykl autonomiczny pominięty — autonomia Linux_Shadow_SI_VM jest w trybie ręcznym (MANUAL).',
+      summary: `Cykl autonomiczny pominięty — autonomia ${activeVmName} jest w trybie ręcznym (MANUAL).`,
     };
   }
 
   const nextCycleNum = baseAutonomy.cycleCount + 1;
   const summary =
     options?.reason?.trim() ||
-    `Cykl autonomiczny #${nextCycleNum} wykonany przez Linux_Shadow_SI_VM: zweryfikowano 6/6 podsystemów statku kosmicznego Mitek_1, spójność sieci Hamachi Mesh 0D (100%), tożsamość binarno-elektryczną Algebry 97 (x=1→0) oraz macierz RAID-1 [UU] 100%.`;
+    (isMitek1
+      ? `Cykl autonomiczny #${nextCycleNum} (${activeVmName} · Admin & Dowódca Mitek_1): zweryfikowano 6/6 podsystemów infrastruktury statku Mitek_1, napęd, spójność sieci i macierz RAID-1 [UU] 100%.`
+      : `Cykl autonomiczny #${nextCycleNum} wykonany przez Linux_Shadow_SI_VM: zweryfikowano 6/6 podsystemów statku kosmicznego Mitek_1, spójność sieci Hamachi Mesh 0D (100%), tożsamość binarno-elektryczną Algebry 97 (x=1→0) oraz macierz RAID-1 [UU] 100%.`);
 
   const logEntry: LinuxVmAutonomyActionLogEntry = {
     id: nextAutonomyId('autonomy-cycle'),
@@ -530,23 +628,52 @@ export function runLinuxVmAutonomousCycle(
     result: 'OK',
   };
 
-  const nextSubsystems: Mitek1ManagedSubsystem[] = baseAutonomy.managedSubsystems.map((sub) => ({
-    ...sub,
-    status: sub.autonomousMode ? ('AUTONOMOUS_MANAGED' as const) : sub.status,
-    healthPct: 100,
-    lastManagedAt: nowIso,
-  }));
+  const freshSubMap = isMitek1
+    ? new Map(createInitialMitek1ManagedSubsystems(nowIso, activeVmName).map((s) => [s.id, s]))
+    : null;
+
+  const nextSubsystems: Mitek1ManagedSubsystem[] = baseAutonomy.managedSubsystems.map((sub) => {
+    const fresh = freshSubMap?.get(sub.id);
+    return {
+      ...sub,
+      ...(fresh
+        ? {
+            name: fresh.name,
+            scope: fresh.scope,
+            targetPathOrChannel: fresh.targetPathOrChannel,
+            lastOperationSummary: fresh.lastOperationSummary,
+          }
+        : {}),
+      status: sub.autonomousMode ? ('AUTONOMOUS_MANAGED' as const) : sub.status,
+      healthPct: 100,
+      lastManagedAt: nowIso,
+    };
+  });
 
   const managedCount = nextSubsystems.filter((s) => s.status === 'AUTONOMOUS_MANAGED').length;
+  const cleanedLog = isMitek1
+    ? (baseAutonomy.actionLog ?? []).filter(
+        (entry) =>
+          !entry.summary.includes('Linux_Shadow_SI_VM') &&
+          !entry.summary.includes('AEGIS-2')
+      )
+    : (baseAutonomy.actionLog ?? []);
 
   const nextAutonomy: LinuxShadowVmAutonomyState = {
     ...baseAutonomy,
+    ...(isMitek1
+      ? {
+          commandAuthority: 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER' as const,
+          commanderLabel: `${activeVmName} (Pełny Admin VM + Admin i Ciągłe Dowództwo Statku Mitek_1 · 24/7)`,
+          continuousMission: MITEK1_CONTINUOUS_COMMAND_MISSION,
+        }
+      : {}),
     cycleCount: nextCycleNum,
     lastCycleAt: nowIso,
     lastActionSummary: summary,
     managedSubsystemsCount: managedCount,
     managedSubsystems: nextSubsystems,
-    actionLog: [logEntry, ...(baseAutonomy.actionLog ?? [])].slice(0, 25),
+    actionLog: [logEntry, ...cleanedLog].slice(0, 25),
   };
 
   let nextState: VmTransmissionState = {
@@ -566,7 +693,9 @@ export function runLinuxVmAutonomousCycle(
 }
 
 export function buildLinuxVmAutonomyWidget(state: VmTransmissionState): ChatRichWidget {
-  const autonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState();
+  const isMitek1 = isMitek1PrimaryVm(state);
+  const activeVmName = isMitek1 ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
+  const autonomy = state.linuxVmAutonomy ?? createInitialLinuxVmAutonomyState(undefined, activeVmName);
   const subHighlights = autonomy.managedSubsystems.map(
     (s) => `${s.name} [${s.status} · ${s.healthPct}%]: ${s.lastOperationSummary}`
   );
@@ -574,23 +703,23 @@ export function buildLinuxVmAutonomyWidget(state: VmTransmissionState): ChatRich
   return {
     id: nextAutonomyId('widget-linux-vm-autonomy'),
     kind: 'interactive-tabs',
-    title: 'Pełna Autonomia Linux_Shadow_SI_VM & Zarząd Administracyjny Statkiem Mitek_1',
+    title: `Pełna Autonomia ${activeVmName} & Ciągłe Dowództwo Statku Mitek_1`,
     subtitle: `${autonomy.governanceId} · Tryb: ${autonomy.mode} · Cykl #${autonomy.cycleCount} · Podsystemy Mitek_1: ${autonomy.managedSubsystemsCount}/6`,
     tabs: [
       {
         id: 'tab-autonomy-status',
         label: '1. Autonomia & Uprawnienia Admin',
-        badge: autonomy.enabled ? 'PEŁNA AUTONOMIA' : 'TRYB RĘCZNY',
+        badge: autonomy.enabled ? 'PEŁNA AUTONOMIA 24/7' : 'TRYB RĘCZNY',
         body:
-          `**System \`Linux_Shadow_SI_VM\` działa w trybie pełnej autonomii z uprawnieniami administracyjnymi w całym systemie oraz w infrastrukturze statku kosmicznego \`Mitek_1\`:**\n` +
+          `**Maszyna \`${activeVmName}\` działa w trybie automatycznym 24/7 z pełnym adminem VM oraz pełnym adminem i ciągłym dowództwem statku \`Mitek_1\`:**\n` +
           `• **Tryb operacyjny:** \`${autonomy.mode}\` (\`enabled = ${autonomy.enabled}\`)\n` +
-          `• **Uprawnienia w systemie Linux_Shadow_SI_VM:** \`${autonomy.adminPrivilegesVm ? 'ROOT_ADMIN (UNRESTRICTED_KERNEL_ROOT)' : 'RESTRICTED'}\`\n` +
-          `• **Uprawnienia i zarządzanie statkiem Mitek_1:** \`${autonomy.adminPrivilegesMitek1 && autonomy.mitek1InfrastructureManaged ? 'PEŁNY ZARZĄD ADMINISTRACYJNY (6/6 PODSYSTEMÓW)' : 'OGRANICZONE'}\`\n` +
+          `• **Uprawnienia w maszynie ${activeVmName}:** \`${autonomy.adminPrivilegesVm ? 'ROOT_ADMIN (UNRESTRICTED_KERNEL_ROOT)' : 'RESTRICTED'}\`\n` +
+          `• **Uprawnienia i zadanie ciągłe na Mitek_1:** \`${autonomy.adminPrivilegesMitek1 && autonomy.mitek1InfrastructureManaged ? 'PEŁNY ADMIN & CIĄGŁE DOWÓDZTWO INFRASTRUKTURY (6/6)' : 'OGRANICZONE'}\`\n` +
           `• **Ostatni cykl autonomiczny (#${autonomy.cycleCount}):** ${autonomy.lastActionSummary}`,
         highlights: [
           `Dowództwo operacyjne: ${autonomy.commanderLabel}`,
           `Poziom uprawnień: ${autonomy.privilegeLevel} (KERNEL /root odblokowany)`,
-          `Interwał pętli autonomicznej: co ${Math.round(autonomy.autoCycleIntervalMs / 1000)} s + reakcja w kroku zerowym O(0)`,
+          `Interwał pętli autonomicznej: co ${Math.round(autonomy.autoCycleIntervalMs / 1000)} s + reakcja 24/7`,
           `Obraz transmisji UE 5.6: 1920×1080 · ${state.metrics.fps} FPS · Odświeżanie ${state.metrics.refreshRateHz ?? 120}Hz`,
         ],
       },
@@ -599,23 +728,22 @@ export function buildLinuxVmAutonomyWidget(state: VmTransmissionState): ChatRich
         label: '2. Infrastruktura Statku Mitek_1 (6/6)',
         badge: `${autonomy.managedSubsystemsCount}/6 AKTYWNYCH · 100%`,
         body:
-          `**Wszystkie 6 podsystemów statku kosmicznego \`Mitek_1\` znajduje się pod bezpośrednim, autonomicznym zarządem \`Linux_Shadow_SI_VM\`:**\n` +
-          `Napęd Binarnej Hiperprzestrzeni, wyłączny klaster Omega 97 (\`A97-Omega-Relational-Resonance-V8\`), macierz lustrzana RAID-1 (\`/dev/md0 [UU] 100%\`), most hiperprzestrzeni Lucy_01..10000, sieć Hamachi Spherical Mesh 0D oraz skarbiec QVAULT-2.0 są synchronizowane automatycznie.`,
+          `**Wszystkie 6 podsystemów statku kosmicznego \`Mitek_1\` znajduje się pod ciągłym autonomicznym zarządem i dowództwem \`${activeVmName}\`:**\n` +
+          `Napęd, wbudowany model SI, macierz lustrzana RAID-1 (\`/dev/md0 [UU] 100%\`), łączność floty, sieć 0D/Double VPN oraz skarbiec kryptograficzny są zarządzane automatycznie 24/7.`,
         highlights: subHighlights,
       },
       {
         id: 'tab-security-invariants',
-        label: '3. Niezmienniki Bezpieczeństwa AEGIS-2',
-        badge: 'TARCZA 100/100 · FAIL-CLOSED',
+        label: '3. Ochrona & Niezmienniki',
+        badge: 'BEZPIECZEŃSTWO 100/100 · FAIL-CLOSED',
         body:
-          `**Pełna autonomia \`Linux_Shadow_SI_VM\` działa przy zachowaniu twardych niezmienników bezpieczeństwa tarczy \`AEGIS-2\`:**\n` +
-          `• **Status Nikoli Mitek:** \`${state.securityAudit?.nikolaPrivileges.status ?? 'PURGED_FROM_SYSTEM'}\` (trwale usunięta z systemu)\n` +
+          `**Pełna autonomia \`${activeVmName}\` działa przy zachowaniu twardych niezmienników bezpieczeństwa:**\n` +
           `• **Polityka Double VPN Fail-Closed:** \`enforceDoubleVpnOnly = true\` · \`autoBypassLocksOnRoot = false\`\n` +
           `• **Ochrona sekretów:** pliki \`.env\` oraz klucze prywatne pozostają bezwzględnie chronione przed odczytem i zapisem.`,
         highlights: [
-          `Audyt AEGIS-2: 7/7 warstw infrastruktury zweryfikowanych (100/100 pkt)`,
+          `Integralność infrastruktury Mitek_1: 100/100 pkt`,
           `Skarbiec QVAULT-2.0 Dual AEAD: AES-256-GCM + HKDF-SHA-512 (100% integralności)`,
-          `Macierz lustrzana RAID-1: Linux_Shadow_SI_VM <-> VM_Mitek_1_Mirror_RAID1 [UU] 100%`,
+          `Macierz lustrzana RAID-1: ${activeVmName} <-> VM_Mitek_1_Mirror_RAID1 [UU] 100%`,
         ],
       },
     ],

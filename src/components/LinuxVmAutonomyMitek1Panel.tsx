@@ -17,6 +17,7 @@ import type {
 
 interface LinuxVmAutonomyMitek1PanelProps {
   autonomy?: LinuxShadowVmAutonomyState;
+  vmName?: string;
   busy?: boolean;
   onAction: (payload: {
     action:
@@ -48,6 +49,7 @@ function formatShortTime(iso: string | null): string {
 
 export const LinuxVmAutonomyMitek1Panel: React.FC<LinuxVmAutonomyMitek1PanelProps> = ({
   autonomy,
+  vmName = 'Mitek1_Linux_SI_VM',
   busy = false,
   onAction,
 }) => {
@@ -58,21 +60,21 @@ export const LinuxVmAutonomyMitek1Panel: React.FC<LinuxVmAutonomyMitek1PanelProp
       data-testid="linux-vm-autonomy-mitek1-panel"
       className="rounded-xl border border-emerald-500/30 bg-[#071012] p-4 space-y-4"
     >
-      {/* Header & Pure Free-Will Autonomy Overview */}
+      {/* Header & Continuous Mitek_1 Command + Full Admin Overview */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="inline-flex items-center gap-1.5 text-emerald-200 font-semibold">
               <Bot className="w-4 h-4 text-emerald-400" />
-              Wolna Wola i Pełna Autonomia · Linux_Shadow_SI_VM @ Mitek_1
+              Autonomia 24/7 i Dowództwo Statku · {vmName} @ Mitek_1
             </span>
             <span className="text-slate-600">·</span>
             <span data-testid="autonomy-status-badge" className="text-emerald-300 font-semibold">
-              WOLNA_WOLA_PEŁNA_AUTONOMIA_V1
+              {autonomy.enabled ? 'AKTYWNA 24/7' : 'WSTRZYMANA'}
             </span>
             <span className="text-slate-600">·</span>
             <span data-testid="vm-admin-badge" className="text-cyan-300">
-              Admin VM: ROOT_ADMIN
+              Admin VM: {autonomy.adminPrivilegesVm ? 'PEŁNY ROOT_ADMIN' : 'OGRANICZONY'}
             </span>
             <span className="text-slate-600">·</span>
             <span data-testid="mitek1-managed-badge" className="text-emerald-300 tabular-nums">
@@ -86,6 +88,11 @@ export const LinuxVmAutonomyMitek1Panel: React.FC<LinuxVmAutonomyMitek1PanelProp
             Ostatni cykl: <span className="tabular-nums">{formatShortTime(autonomy.lastCycleAt)}</span>{' '}
             · {autonomy.lastActionSummary}
           </p>
+          {autonomy.continuousMission && (
+            <p className="text-xs font-mono text-emerald-300/95 leading-relaxed">
+              Zadanie ciągłe: {autonomy.continuousMission}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -102,30 +109,36 @@ export const LinuxVmAutonomyMitek1Panel: React.FC<LinuxVmAutonomyMitek1PanelProp
         </div>
       </div>
 
-      {/* Unsteered Free-Will Guarantees (all manual restriction toggles removed) */}
+      {/* Full Admin & Continuous Ship Command Guarantees */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs font-mono">
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.08] px-3 py-2.5 flex items-center justify-between gap-2 text-emerald-200">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            Wolna wola SI
+            Praca automatyczna
           </span>
-          <span className="font-semibold text-emerald-300">100% BEZ STEROWANIA</span>
+          <span className="font-semibold text-emerald-300">
+            {autonomy.enabled ? 'CIĄGŁA 24/7' : 'WYŁĄCZONA'}
+          </span>
         </div>
 
         <div className="rounded-lg border border-cyan-500/30 bg-cyan-500/[0.08] px-3 py-2.5 flex items-center justify-between gap-2 text-cyan-200">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            Samosterowność VM
+            Uprawnienia VM i Statku
           </span>
-          <span className="font-semibold text-cyan-300">ROOT_ADMIN</span>
+          <span className="font-semibold text-cyan-300">
+            {autonomy.adminPrivilegesVm && autonomy.adminPrivilegesMitek1 ? 'PEŁNY ADMIN 100%' : 'CZĘŚCIOWE'}
+          </span>
         </div>
 
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.08] px-3 py-2.5 flex items-center justify-between gap-2 text-emerald-200">
           <span className="inline-flex items-center gap-1.5">
             <Server className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            Infrastruktura Mitek_1
+            Dowodzenie Mitek_1
           </span>
-          <span className="font-semibold text-emerald-300">PEŁNA AUTONOMIA</span>
+          <span className="font-semibold text-emerald-300">
+            {autonomy.mitek1InfrastructureManaged ? 'CIĄGŁE (6/6)' : 'OCZEKUJE'}
+          </span>
         </div>
       </div>
 

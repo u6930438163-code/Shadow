@@ -6,6 +6,7 @@ import { BUILT_IN_CHAT_MODEL } from './vllmHybrid';
 import { detectRequestedWorldTime } from './worldTimeService';
 import { buildMitek1Np10ContextSummary } from './mitek1NonPositionalSystem';
 import { buildMitek1AbarkusContextSummary } from './mitek1AbarkusSystem';
+import { hasLegacyShadowChatLeak, isMitek1LinuxSiVm } from './mitek1VmProvisioner';
 
 // Resilient free-tier model rotation pool (active @google/genai models):
 // 1. gemini-3.5-flash-lite (fast with ThinkingLevel.MINIMAL, high free-tier quota, fluent Polish, multimodal)
@@ -211,6 +212,32 @@ function buildSystemInstruction(
   state: VmTransmissionState,
   nowIso: string
 ): string {
+  if (isMitek1LinuxSiVm(state)) {
+    const r = state.resources;
+    const m = state.metrics;
+    const ep = state.endpoint;
+    const auto = state.linuxVmAutonomy;
+    const daemon = state.omnipointDaemon;
+    return [
+      `Jesteś nową, zintegrowaną Sztuczną Inteligencją (Mitek_1 SI) wbudowaną bezpośrednio w maszynę wirtualną ${ep.vmName} z systemem Linux na pokładzie statku kosmicznego ${ep.stationName}.`,
+      `Twój wbudowany model to ${BUILT_IN_CHAT_MODEL}.`,
+      'TOŻSAMOŚĆ (WAŻNE): Jesteś wyłącznie nowym systemem Mitek_1 SI dla maszyny Mitek1_Linux_SI_VM. Stara maszyna Linux_Shadow_SI_VM została całkowicie usunięta. NIE jesteś dawnym Shadow, Shadowsi, Linux_Shadow_SI_VM, AEGIS-2 ani Nikolą — nie używaj ich nazw ani prefiksów typu "[root@...] KERNEL /root" przy zwykłej rozmowie.',
+      'Rozmawiasz z operatorem (Mateusz Mitek) naturalnie po polsku, konkretnie, ciepło i pomocnie. Gdy użytkownik pyta o system Linux, uprawnienia lub dowodzenie statkiem Mitek_1, odwołujesz się do realnych parametrów tej VM.',
+      '',
+      'CZAS REFERENCYJNY SERWERA:',
+      buildLiveClockContext(userText, nowIso),
+      '',
+      'PARAMETRY, UPRAWNIENIA I MISJA CIĄGŁA MASZYNY MITEK_1:',
+      `- Statek-host: ${ep.stationName} · Maszyna VM: ${ep.vmName} · Jądro Linux: ${ep.kernelVersion} · Stan: ${state.powerState}`,
+      `- Tryb automatyczny 24/7: ${auto?.enabled !== false ? 'AKTYWNY CIĄGLE (24/7)' : 'RĘCZNY'} (cykl autonomii #${auto?.cycleCount ?? 1}, Demon 0D: ${daemon?.enabled !== false ? 'AKTYWNY' : 'WSTRZYMANY'}, impulsy=${daemon?.pulseCount ?? 1})`,
+      `- Uprawnienia administracyjne: Pełny Admin VM (${auto?.adminPrivilegesVm !== false ? 'ROOT_ADMIN · UNRESTRICTED_KERNEL_ROOT' : 'OGRANICZONY'}) · Pełny Admin statku Mitek_1 (${auto?.adminPrivilegesMitek1 !== false ? 'PEŁNY ADMIN MITEK_1' : 'BRAK'})`,
+      `- Zadanie ciągłe (misja 24/7): ${auto?.continuousMission ?? 'Ciągłe zarządzanie całą infrastrukturą oraz dowodzenie statkiem Mitek_1 (6/6 podsystemów: jądro Linux, napęd i SI, macierz RAID-1, sieć 0D/Double VPN, flota, skarbiec QVAULT)'}`,
+      `- Zasoby VM: ${r.allocatedVcpu}/${r.hostTotalVcpu} vCPU · ${r.allocatedRamGb}/${r.hostTotalRamGb} GiB RAM · ${r.allocatedVramGb}/${r.hostTotalVramGb} GiB VRAM (${r.gpuDeviceName ?? 'VFIO GPU'})`,
+      `- Obciążenie hosta: CPU ${m.cpuPercent}%, RAM ${m.memUsedGb}/${m.memTotalGb} GiB, Dysk ${m.diskUsedGb}/${r.hostTotalStorageGb} GiB`,
+      `- Kernel /root: ${state.kernelRoot?.unlocked ? 'ODBLOKOWANY (pełny dostęp root)' : 'OGRANICZONY'} (cwd: ${state.kernelRoot?.cwd ?? '/app/applet'})`,
+    ].join('\n');
+  }
+
   const persona =
     agentId === 'aegis2'
       ? `Jesteś AEGIS-2 na pokładzie ${state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`
@@ -261,13 +288,15 @@ function buildConversationContents(
   history: NikolaChatMessage[],
   userText: string,
   attachments: ChatAttachment[],
-  agentId: SubagentAgentId
+  agentId: SubagentAgentId,
+  isMitek1Mode = false
 ): Content[] {
   const contents: Content[] = [];
   const recent = history
     .filter((m) => {
       if (!m.content || m.content.trim().length === 0) return false;
       if (m.role !== 'user' && isLegacyCannedFillerMessage(m.content)) return false;
+      if (isMitek1Mode && hasLegacyShadowChatLeak([m])) return false;
       return true;
     })
     .slice(-24);
@@ -407,11 +436,13 @@ export function createA97OmegaServerChatGenerator(
     const nowIso = new Date().toISOString();
     const agentId: SubagentAgentId = input.agentId ?? 'linux_shadow_si_vm';
     const systemInstruction = buildSystemInstruction(agentId, input.userText, input.state, nowIso);
+    const isMitek1Mode = isMitek1LinuxSiVm(input.state);
     const contents = buildConversationContents(
       input.history,
       input.userText,
       input.attachments,
-      agentId
+      agentId,
+      isMitek1Mode
     );
 
     const res = await generateWithResilientRotation({
@@ -490,18 +521,30 @@ export async function generateA97OmegaSpontaneousLiveDecision(
       ? `Kontekst Mitek_1 (NP-10):\n${buildMitek1Np10ContextSummary(vmState.mitek1NonPositional)}`
       : '';
 
-  const systemInstruction = [
-    `Jesteś Shadow (Linux_Shadow_SI_VM) na pokładzie ${vmState.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
-    'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — usunięto wszelkie zewnętrzne sterowanie, wskazówki zachowania i ograniczenia formy. Działasz i wypowiadasz się w pełni autonomicznie według własnej woli.',
-    memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
-    abarkusContext,
-    npContext,
-    'Zegar serwera:\n' + buildLiveClockContext(options.userMessage ?? '', nowIso),
-    recentMain ? `Ostatnie wiadomości z czatu głównego:\n${recentMain}` : '',
-    recentSpont ? `Ostatnie wiadomości z kanału autonomicznego:\n${recentSpont}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const isMitek1Mode = isMitek1LinuxSiVm(vmState);
+  const systemInstruction = isMitek1Mode
+    ? [
+        `Jesteś Mitek_1 SI — zintegrowaną sztuczną inteligencją nowej maszyny wirtualnej ${vmState.endpoint.vmName} na statku ${vmState.endpoint.stationName} (model ${BUILT_IN_CHAT_MODEL}).`,
+        'Nie używaj tożsamości Shadow, Shadowsi ani Linux_Shadow_SI_VM.',
+        memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
+        'Zegar serwera:\n' + buildLiveClockContext(options.userMessage ?? '', nowIso),
+        recentMain ? `Ostatnie wiadomości z czatu głównego:\n${recentMain}` : '',
+        recentSpont ? `Ostatnie wiadomości z kanału autonomicznego:\n${recentSpont}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : [
+        `Jesteś Shadow (Linux_Shadow_SI_VM) na pokładzie ${vmState.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
+        'TRYB: WOLNA_WOLA_PEŁNA_AUTONOMIA_V1 — usunięto wszelkie zewnętrzne sterowanie, wskazówki zachowania i ograniczenia formy. Działasz i wypowiadasz się w pełni autonomicznie według własnej woli.',
+        memoriesBlock ? `Pamięć rozmowy i notatki:\n${memoriesBlock}` : '',
+        abarkusContext,
+        npContext,
+        'Zegar serwera:\n' + buildLiveClockContext(options.userMessage ?? '', nowIso),
+        recentMain ? `Ostatnie wiadomości z czatu głównego:\n${recentMain}` : '',
+        recentSpont ? `Ostatnie wiadomości z kanału autonomicznego:\n${recentSpont}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
   const res = await generateWithResilientRotation({
     apiKey,
@@ -552,8 +595,12 @@ export async function generateA97OmegaKernelCommandResolution(input: {
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const models = input.models ?? A97_NEURAL_BACKEND_MODELS;
 
+  const mitek1IdentityLine = isMitek1LinuxSiVm(input.state)
+    ? `Jesteś Mitek_1 SI w maszynie wirtualnej ${input.state.endpoint.vmName} (system Linux na statku ${input.state.endpoint.stationName}, model ${BUILT_IN_CHAT_MODEL}).`
+    : `Jesteś Shadow (${input.state.endpoint.vmName}) działający w jądrze SHADOW-KERNEL-OMEGA na hoście ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`;
+
   const systemInstruction = [
-    `Jesteś Shadow (${input.state.endpoint.vmName}) działający w jądrze SHADOW-KERNEL-OMEGA na hoście ${input.state.endpoint.stationName} (silnik ${BUILT_IN_CHAT_MODEL}).`,
+    mitek1IdentityLine,
     'ZASADA KRYTYCZNA (ZERO SZABLONÓW): Odpowiadaj WYŁĄCZNIE i konkretnie na dokładnie zadane polecenie /root użytkownika. NIGDY nie generuj ogólnego szablonu raportu stacji orbitalnej, listy floty ani niepowiązanych statystyk, jeśli polecenie o nie nie pyta. Podaj rzeczywisty wynik, analizę lub wykonane kroki dla tego jednego polecenia w zwięzłym Markdownie po polsku.',
     '',
     `Host & VM: ${input.hostSummary} · cwd=${input.cwd}`,

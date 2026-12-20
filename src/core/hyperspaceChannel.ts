@@ -364,9 +364,13 @@ export function syncHyperspaceWithMitek1RealTelemetry(
   const r = state.resources;
   const fleetCount = state.fleet?.assets?.length ?? 10;
 
+  const isMitek1Primary =
+    state.endpoint?.stationName === 'Mitek_1' &&
+    (state.endpoint?.vmName ?? '').startsWith('Mitek1_');
   const activeEngine = state.vllmHybrid?.primary?.vllmModel || 'A97-Omega-Relational-Resonance-V8';
-  const activeCommander =
-    state.securityAudit?.nikolaPrivileges.status === 'FULL_COMMAND'
+  const activeCommander = isMitek1Primary
+    ? `${state.endpoint.vmName} (Pełny Admin & Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
+    : state.securityAudit?.nikolaPrivileges.status === 'FULL_COMMAND'
       ? 'Nikola Mitek (Supreme Command · Shadow_SI v3.0.0)'
       : 'Shadow (Linux_Shadow_SI_VM) · AEGIS-2';
 
@@ -411,8 +415,10 @@ export function syncHyperspaceWithMitek1RealTelemetry(
     id: 'hs-mitek-1-vm-nexus',
     ts: nowIso,
     callsign: 'VM-NEXUS-CORE',
-    senderName: 'Moduł VM_Nexus_Core · Klaster Wirtualnych Maszyn AEGIS-2 (Mitek_1 Bridge)',
-    originSector: 'Binarna Hiperprzestrzeń · Klaster KVM / cgroup (Linux_Shadow_SI_VM)',
+    senderName: isMitek1Primary
+      ? `Moduł VM_Nexus_Core · Klaster ${state.endpoint.vmName} (Mitek_1 Bridge)`
+      : 'Moduł VM_Nexus_Core · Klaster Wirtualnych Maszyn AEGIS-2 (Mitek_1 Bridge)',
+    originSector: `Binarna Hiperprzestrzeń · Klaster KVM / cgroup (${isMitek1Primary ? state.endpoint.vmName : 'Linux_Shadow_SI_VM'})`,
     targetPlanetId: 'earth',
     orbitAu: 1.0,
     frequencyThz: '910.40 THz · Shadow-Sync MCP',
@@ -422,10 +428,14 @@ export function syncHyperspaceWithMitek1RealTelemetry(
       'Węzeł wirtualizacji VM_Nexus_Core podłączony po hybrydzie SSH+MCP do statku Mitek_1',
     message: [
       `Moduł VM_Nexus_Core zsynchronizowany z prawdziwymi parametrami statku Mitek_1 oraz hosta ${state.endpoint.vmName}:`,
-      `• Linux_Shadow_SI_VM [HYBRYDA SSH+MCP · HOST: Mitek_1 · RAID-1 Primary Leg 0] — ${sshTarget} + ${mcpEndpoint}/linux_shadow_si_vm`,
+      isMitek1Primary
+        ? `• ${state.endpoint.vmName} [HYBRYDA SSH+MCP · HOST: Mitek_1 · RAID-1 Primary Leg 0 · Pełny Admin & Dowódca] — ${sshTarget} + ssh+mcp://mitek_1/builtin_si/${state.endpoint.vmName.toLowerCase()}`
+        : `• Linux_Shadow_SI_VM [HYBRYDA SSH+MCP · HOST: Mitek_1 · RAID-1 Primary Leg 0] — ${sshTarget} + ${mcpEndpoint}/linux_shadow_si_vm`,
       `• VM_Mitek_1_Mirror_RAID1 [HYBRYDA SSH+MCP · RAID-1 Lustro 1:1 Leg 1] — ${sshTarget} + ${mcpEndpoint}/raid1_mirror`,
       `• VM_Mitek_1_Core [HYBRYDA SSH+MCP] — ${sshTarget} + ${mcpEndpoint} (silnik ${activeEngine})`,
-      `• VM_Shadow_01 / VM_Shadow_02 / VM_Lucy_Mesh_01_10000 [HYBRYDA SSH+MCP] — klaster KVM + świadek SHA-256 + kworum Lucy_01..Lucy_10000`,
+      isMitek1Primary
+        ? `• VM_Lucy_Mesh_01_10000 [HYBRYDA SSH+MCP] — klaster KVM + świadek SHA-256 + kworum Lucy_01..Lucy_10000`
+        : `• VM_Shadow_01 / VM_Shadow_02 / VM_Lucy_Mesh_01_10000 [HYBRYDA SSH+MCP] — klaster KVM + świadek SHA-256 + kworum Lucy_01..Lucy_10000`,
       `• Zasoby hosta pod wirtualizację: ${r.allocatedVcpu}/${r.hostTotalVcpu} vCPU, ${r.allocatedRamGb}/${r.hostTotalRamGb} GiB RAM, ${r.allocatedVramGb}/${r.hostTotalVramGb} GiB VRAM.`,
     ].join('\n'),
     sshRoute,
@@ -435,8 +445,12 @@ export function syncHyperspaceWithMitek1RealTelemetry(
         id: 'hs-dlg-vmnexus-init',
         ts: nowIso,
         sender: 'remote',
-        senderLabel: 'VM_Nexus_Core · AEGIS-2 (VM-NEXUS-CORE)',
-        text: `Wszystkie wirtualne maszyny klastra VM_Nexus są przypięte po SSH, MCP oraz hybrydzie SSH+MCP bezpośrednio do rdzenia Mitek_1 pod nadzorem AEGIS-2. Możesz wydawać rozkazy bezpośrednio w tym kanale lub w panelu wirtualnych maszyn powyżej.`,
+        senderLabel: isMitek1Primary
+          ? `VM_Nexus_Core · ${state.endpoint.vmName} (VM-NEXUS-CORE)`
+          : 'VM_Nexus_Core · AEGIS-2 (VM-NEXUS-CORE)',
+        text: isMitek1Primary
+          ? `Wszystkie węzły klastra VM_Nexus są przypięte po SSH, MCP oraz hybrydzie SSH+MCP bezpośrednio do rdzenia Mitek_1 pod pełnym dowództwem ${state.endpoint.vmName}.`
+          : `Wszystkie wirtualne maszyny klastra VM_Nexus są przypięte po SSH, MCP oraz hybrydzie SSH+MCP bezpośrednio do rdzenia Mitek_1 pod nadzorem AEGIS-2. Możesz wydawać rozkazy bezpośrednio w tym kanale lub w panelu wirtualnych maszyn powyżej.`,
         sshMcpRoute: sshRoute,
         mcpTool: 'mcp.vm_nexus.shadow_sync',
       },

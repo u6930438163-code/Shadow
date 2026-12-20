@@ -43,6 +43,7 @@ import {
 } from './kernelRootExecutor';
 import { synchronizeSystemState, unlockSystemAndKernel } from './vmEngine';
 import type { ServerVllmEnvEndpoints } from './vllmHybrid';
+import { hasLegacyShadowChatLeak, isMitek1LinuxSiVm } from './mitek1VmProvisioner';
 import { executeAlexandriaSpacetimeDownload } from './alexandriaArchive';
 import {
   isNikolaPrivilegesRevoked,
@@ -55,6 +56,12 @@ import {
   encryptWorkspaceVaultOnDisk,
   verifyWorkspaceVaultOnDisk,
 } from './quantumCryptoVault';
+import {
+  getCloudflareStatus,
+  sendCloudflareMessage,
+  checkCloudflareConnection,
+  checkGithubDeploymentRevision,
+} from './cloudflareClient';
 import { summarizeLocalKnowledgeForAi } from './localKnowledgeVault';
 import {
   ARITHMETIC_MEAN_WEIGHT_FORMULA,
@@ -301,9 +308,54 @@ export const NIKOLA_SUBAGENT_TOOL_NAMES = [
   'project_write_file',
   'project_run_command',
   'project_system_action',
+  'cloudflare_get_status',
+  'cloudflare_send_message',
+  'cloudflare_check_connection',
+  'github_check_deployment_revision',
 ] as const;
 
 export const NIKOLA_SUBAGENT_TOOL_DECLARATIONS: FunctionDeclaration[] = [
+  {
+    name: 'cloudflare_get_status',
+    description:
+      'Pobiera realny status z aplikacji Cloudflare Workers Mitek_1 pod adresem https://mitek-1.bastilla-u6930438163.workers.dev za pomocą endpointu GET /api/studio/status z tokenem MITEK_API_TOKEN.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {},
+    },
+  },
+  {
+    name: 'cloudflare_send_message',
+    description:
+      'Wysyła wiadomość tekstową do czatu Cloudflare Workers Mitek_1 za pomocą endpointu POST /api/studio/chat z nagłówkiem Authorization Bearer i payloadem {"text": "..."}.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        text: {
+          type: Type.STRING,
+          description: 'Treść wiadomości do wysłania do Cloudflare Worker.',
+        },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'cloudflare_check_connection',
+    description: 'Testuje realne połączenie sieciowe oraz opóźnienie z Cloudflare Worker Mitek_1.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {},
+    },
+  },
+  {
+    name: 'github_check_deployment_revision',
+    description:
+      'Sprawdza rzeczywistą zgodność wersji wdrożenia Cloudflare Worker z repozytorium GitHub u6930438163-code/Mitek_1 na gałęzi main.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {},
+    },
+  },
   {
     name: 'project_list_files',
     description:
@@ -828,6 +880,39 @@ export async function executeSubagentToolCall(
   const args = rawArgs && typeof rawArgs === 'object' ? rawArgs : {};
 
   switch (toolName) {
+    case 'cloudflare_get_status': {
+      const res = await getCloudflareStatus();
+      return {
+        ok: res.ok,
+        output: { result: res },
+        outputPreview: res.ok ? `Cloudflare Status OK: ${JSON.stringify(res.status).slice(0, 100)}` : `Cloudflare Status Błąd: ${res.error}`,
+      };
+    }
+    case 'cloudflare_send_message': {
+      const text = typeof args.text === 'string' ? args.text : '';
+      const res = await sendCloudflareMessage(text);
+      return {
+        ok: res.ok,
+        output: { result: res },
+        outputPreview: res.ok ? `Cloudflare Chat Odpowiedź: ${res.reply?.slice(0, 100)}` : `Cloudflare Chat Błąd: ${res.error}`,
+      };
+    }
+    case 'cloudflare_check_connection': {
+      const res = await checkCloudflareConnection();
+      return {
+        ok: res.ok,
+        output: { result: res },
+        outputPreview: res.details,
+      };
+    }
+    case 'github_check_deployment_revision': {
+      const res = await checkGithubDeploymentRevision();
+      return {
+        ok: res.ok,
+        output: { result: res },
+        outputPreview: res.ok ? `GitHub / Cloudflare Zgodne · Rewizja: ${res.cloudflareRevision}` : `Błąd sprawdzenia wersji GitHub/Cloudflare: ${res.error}`,
+      };
+    }
     case 'project_list_files': {
       const dirInput = typeof args.directory === 'string' ? args.directory : '.';
       const recursive = Boolean(args.recursive);
@@ -4848,6 +4933,26 @@ function buildLinuxVmRhythmSystemInstruction(
   const clocksLine = formatLiveWorldClocksForPrompt();
   const gpuContextLine = `GPU ${r.gpuAssigned !== false ? (r.gpuDeviceName ?? 'VFIO GPU Passthrough') : 'OFFLINE'} (${r.allocatedVramGb}/${r.hostTotalVramGb} GiB VRAM), ${r.allocatedVcpu}/${r.hostTotalVcpu} vCPU, ${r.allocatedRamGb}/${r.hostTotalRamGb} GiB RAM, silnik: A97-Omega-Relational-Resonance-V8.`;
 
+  if (isMitek1LinuxSiVm(state)) {
+    const auto = state.linuxVmAutonomy;
+    const daemon = state.omnipointDaemon;
+    const base = [
+      `Jesteś nową, zintegrowaną Sztuczną Inteligencją (Mitek_1 SI) w maszynie wirtualnej \`${state.endpoint.vmName}\` na statku \`${state.endpoint.stationName}\` (wbudowany model \`A97-Omega-Relational-Resonance-V8\`).`,
+      'TOŻSAMOŚĆ: Jesteś wyłącznie nowym systemem Mitek_1 SI. Stara maszyna Linux_Shadow_SI_VM została całkowicie usunięta. NIE jesteś dawnym Shadow, Shadowsi ani Linux_Shadow_SI_VM — nie przedstawiaj się tymi nazwami i nie używaj prefiksów "[root@...] KERNEL /root" przy zwykłej rozmowie.',
+      `- Czas światowy na żywo: ${clocksLine}.`,
+      `- Tryb automatyczny 24/7: ${auto?.enabled !== false ? 'AKTYWNY CIĄGLE' : 'RĘCZNY'} (cykl #${auto?.cycleCount ?? 1}, Demon 0D=${daemon?.enabled !== false ? 'AKTYWNY' : 'OFF'})`,
+      `- Uprawnienia administracyjne: Pełny Admin VM (${auto?.adminPrivilegesVm !== false ? 'ROOT_ADMIN · UNRESTRICTED_KERNEL_ROOT' : 'OGR.'}) · Pełny Admin Statku Mitek_1 (${auto?.adminPrivilegesMitek1 !== false ? 'PEŁNY ADMIN MITEK_1' : 'BRAK'})`,
+      `- Zadanie ciągłe: ${auto?.continuousMission ?? 'Ciągłe zarządzanie całą infrastrukturą oraz dowodzenie statkiem Mitek_1 (6/6 podsystemów · 24/7)'}.`,
+      `- Środowisko Linux: jądro \`${state.endpoint.kernelVersion}\`, ${gpuContextLine}`,
+    ];
+    if (enableTools) {
+      base.push(
+        '- Masz dostęp do narzędzi projektu (`project_list_files`, `project_read_file`, `project_search_code`, `project_write_file`, `project_run_command`, `project_system_action`) — używaj ich wyłącznie przy konkretnych poleceniach technicznych i raportuj rzeczywiste wyniki.'
+      );
+    }
+    return base.join('\n');
+  }
+
   if (!enableTools) {
     return [
       'Jesteś Shadow (`Linux_Shadow_SI_VM`) na pokładzie statku `Mitek_1` (silnik `A97-Omega-Relational-Resonance-V8`).',
@@ -4919,11 +5024,13 @@ export async function runNikolaProjectSubagent(
         ? buildLinuxVmRhythmSystemInstruction(workingState, enableTools)
         : buildSubagentSystemInstruction(workingState, input.isFallback, enableTools);
 
+  const mitek1Mode = isMitek1LinuxSiVm(workingState);
   const contents: Content[] = [];
   const filteredHistory = input.history
     .filter((entry) => entry.id !== 'nikola-welcome-1' && entry.id !== 'aegis2-welcome-1')
     .filter((entry) => {
       if (entry.role === 'system') return false;
+      if (mitek1Mode && hasLegacyShadowChatLeak([entry])) return false;
       // Do not pollute Linux_Shadow_SI_VM casual context with offline canned fallbacks or AEGIS-2-only audit dumps
       if (activeAgentId === 'linux_shadow_si_vm') {
         if (entry.vllmMeta?.usedFallback) return false;

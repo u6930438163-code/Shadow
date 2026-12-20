@@ -51,7 +51,7 @@ const QUICK_COMMANDS = [
   'uname -a',
   'ls -la',
   'free -h',
-  '@linux_shadow_si_vm host_info',
+  '@mitek_1 host_info',
   'zoptymalizuj system i podaj raport',
 ];
 
@@ -567,7 +567,7 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
       <div className="rounded-xl border border-slate-800/90 bg-[#06090f] flex flex-col h-[56dvh] min-h-[300px] sm:h-[500px] overflow-hidden shadow-[0_12px_40px_-24px_rgba(0,0,0,0.9)]">
         <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 border-b border-slate-800/80 bg-[#0b1019] text-xs font-mono text-slate-400 gap-2">
           <span className="truncate">
-            root@{state.endpoint.vmName} · {kernelCodename} ({dispatchMode === 'kernel-universal' ? 'OMNI-EXEC 6-Layer' : 'Subagent Linux_Shadow_SI_VM + OMNI-EXEC'})
+            root@{state.endpoint.vmName} · {kernelCodename} ({dispatchMode === 'kernel-universal' ? 'OMNI-EXEC 6-Layer' : `Subagent ${state.endpoint.vmName} + OMNI-EXEC`})
           </span>
           <span className="tabular-nums shrink-0">{state.consoleLines.length} linii</span>
         </div>
@@ -640,7 +640,7 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
             ) : (
               <>
                 <Bot className="w-3.5 h-3.5 text-cyan-400" />
-                Subagent Linux_Shadow_SI_VM: AKTYWNY
+                Subagent {state.endpoint.vmName}: AKTYWNY
               </>
             )}
           </button>
@@ -652,7 +652,7 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
               onClick={() => {
                 const cmd = input.trim();
                 if (!cmd) {
-                  setSubagentInputHint('Wpisz polecenie dla Subagenta Linux_Shadow_SI_VM (np. ls src lub host_info).');
+                  setSubagentInputHint(`Wpisz polecenie dla ${state.endpoint.vmName} (np. ls src lub host_info).`);
                   inputRef.current?.focus();
                   return;
                 }
@@ -663,7 +663,7 @@ export const VmConsolePanel: React.FC<VmConsolePanelProps> = ({
                 void onRunViaLinuxVmSubagent(cmd);
               }}
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-mono font-semibold border border-cyan-500/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-              title="Przetwórz polecenie bezpośrednio przez Subagenta Linux_Shadow_SI_VM w projekcie AI Studio"
+              title={`Przetwórz polecenie bezpośrednio przez ${state.endpoint.vmName} w projekcie AI Studio`}
             >
               <Bot className="w-3.5 h-3.5" />
               Subagent

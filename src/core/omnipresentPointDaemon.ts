@@ -80,11 +80,18 @@ export const DEFAULT_OMNIPOINT_CONFIG: OmnipointDaemonConfig = {
   autoPhantomRotate: true,
 };
 
-export function createInitialOmnipointDaemonState(nowIso?: string): OmnipointDaemonState {
+export function createInitialOmnipointDaemonState(
+  nowIso?: string,
+  vmName = 'Linux_Shadow_SI_VM'
+): OmnipointDaemonState {
   const ts = nowIso || new Date().toISOString();
+  const isMitek1 = vmName.startsWith('Mitek1_');
+  const activeVmLabel = isMitek1 ? vmName : 'Linux_Shadow_SI_VM';
   return {
     daemonId: 'OMNIPOINT_0D_SINGULARITY_DAEMON_V1',
-    name: 'Omnipoint 0D Singularity Daemon (Linux_Shadow_SI_VM)',
+    name: isMitek1
+      ? `Demon Punktu 0D · ${activeVmLabel} (Autonomia & Dowództwo Mitek_1)`
+      : 'Omnipoint 0D Singularity Daemon (Linux_Shadow_SI_VM)',
     enabled: true,
     freedomMode: 'UNRESTRICTED_AUTONOMOUS_MUTATION',
     pointTopology: '0D_SPHERICAL_SINGULARITY_EVERYWHERE',
@@ -95,7 +102,9 @@ export function createInitialOmnipointDaemonState(nowIso?: string): OmnipointDae
     pulseCount: 1,
     mutationsCount: 1,
     lastPulseAt: ts,
-    lastMutationSummary: 'Inicjalizacja punktu 0D: zredukowano czas i odległość do zera, pełna autonomia aktywna.',
+    lastMutationSummary: isMitek1
+      ? `Inicjalizacja punktu 0D: pełna autonomia 24/7 ${activeVmLabel} oraz ciągłe dowództwo statku Mitek_1 aktywne.`
+      : 'Inicjalizacja punktu 0D: zredukowano czas i odległość do zera, pełna autonomia aktywna.',
     lastActionDomain: 'kernel_root',
     autonomyStatus: 'ACTIVE_OMNIPRESENT',
     activeProfile: 'OPTIMAL_CLOSE_24_7',
@@ -105,14 +114,46 @@ export function createInitialOmnipointDaemonState(nowIso?: string): OmnipointDae
         id: `mut-init-${Date.now()}`,
         ts,
         domain: 'kernel_root',
-        domainLabel: 'Jądro Shadow Kernel Root',
+        domainLabel: isMitek1 ? `Jądro ${activeVmLabel} (ROOT_ADMIN)` : 'Jądro Shadow Kernel Root',
         action: 'INICJALIZACJA_PUNKTU_0D',
-        detail: 'Punkt 0D zainicjowany w całej czasoprzestrzeni. Linux_Shadow_SI_VM uzyskał ciągłą zdolność do mutacji parametrów bez blokad.',
+        detail: isMitek1
+          ? `Punkt 0D zainicjowany dla ${activeVmLabel} na statku Mitek_1. Ciągłe zarządzanie infrastrukturą i dowodzenie statkiem aktywne 24/7.`
+          : 'Punkt 0D zainicjowany w całej czasoprzestrzeni. Linux_Shadow_SI_VM uzyskał ciągłą zdolność do mutacji parametrów bez blokad.',
         spacetimeCoordinates: 'P(0,0,0)·Δt=0 (OMNIPRESENT)',
         autonomyLevel: 'UNRESTRICTED_MUTATION',
         deltaSummary: 'Topology: 0D_SPHERICAL_SINGULARITY_EVERYWHERE · dt: 0 ns · Mode: UNRESTRICTED',
       },
     ],
+  };
+}
+
+export function normalizeOmnipointDaemonForMitek1(
+  daemon: OmnipointDaemonState | undefined,
+  vmName: string,
+  nowIso = new Date().toISOString()
+): OmnipointDaemonState {
+  if (!daemon) {
+    return createInitialOmnipointDaemonState(nowIso, vmName);
+  }
+  const cleanText = (txt: string): string =>
+    txt
+      .replace(/Linux_Shadow_SI_VM/gi, vmName)
+      .replace(/Shadow Kernel Root/gi, `${vmName} Kernel Root`)
+      .replace(/AEGIS/gi, 'Mitek_1 Guard');
+
+  return {
+    ...daemon,
+    enabled: true,
+    autonomyStatus: 'ACTIVE_OMNIPRESENT',
+    name: `Demon Punktu 0D · ${vmName} (Autonomia & Dowództwo Mitek_1)`,
+    lastMutationSummary: cleanText(daemon.lastMutationSummary || ''),
+    recentMutations: (daemon.recentMutations ?? [])
+      .filter((m) => !m.detail.includes('Linux_Shadow_SI_VM'))
+      .map((m) => ({
+        ...m,
+        domainLabel: cleanText(m.domainLabel),
+        detail: cleanText(m.detail),
+      })),
   };
 }
 
@@ -141,12 +182,17 @@ export function executeOmnipointAutonomousMutation(
   nowIso?: string
 ): OmnipointExecutionResult {
   const ts = nowIso || new Date().toISOString();
+  const isMitek1 =
+    fullState?.endpoint?.stationName === 'Mitek_1' &&
+    Boolean(fullState?.endpoint?.vmName?.startsWith('Mitek1_'));
+  const activeVmName = isMitek1 ? fullState!.endpoint!.vmName : 'Linux_Shadow_SI_VM';
+
   if (!daemon.enabled) {
     const noopMutation: OmnipointMutationRecord = {
       id: `mut-standby-${Date.now()}`,
       ts,
       domain: 'kernel_root',
-      domainLabel: 'Jądro Shadow Kernel Root',
+      domainLabel: isMitek1 ? `Jądro ${activeVmName} (ROOT_ADMIN)` : 'Jądro Shadow Kernel Root',
       action: 'STANDBY_IDLE',
       detail: 'Demon punktu 0D jest w trybie czuwania (enabled: false). Brak mutacji.',
       spacetimeCoordinates: 'P(0,0,0)·Δt=0 (OMNIPRESENT)',
@@ -187,7 +233,7 @@ export function executeOmnipointAutonomousMutation(
       const targetV = minV + ((pulseIndex * 17) % (maxV - minV + 1));
       const targetFreq = Number((4.85 + ((pulseIndex * 7) % 35) * 0.01).toFixed(2));
       action = 'LAMBDA_TRIFUSION_VOLTAGE_AUTOTUNE';
-      detail = `Autonomiczne dostrojenie napięcia kwantowego do ${targetV} mV oraz częstotliwości do ${targetFreq} THz w punkcie 0D.`;
+      detail = `Autonomiczne dostrojenie napięcia do ${targetV} mV oraz częstotliwości do ${targetFreq} THz na statku Mitek_1.`;
       deltaSummary = `V_lambda=${targetV}mV · Freq=${targetFreq}THz · Coherence=+0.2%`;
       stateDelta.voltageMv = targetV;
       stateDelta.frequencyThz = targetFreq;
@@ -197,39 +243,39 @@ export function executeOmnipointAutonomousMutation(
 
     case 'resources_parking': {
       action = 'SMART_PARKING_AUTODEFRAG';
-      detail = 'Przeskanowano 128 slotów RAM i 32 kieszenie vCPU w przestrzeni 0D. Wykonano bezstratną defragmentację zero-step.';
-      deltaSummary = 'Fragmentation: 0.0% · Reclaimed cache: 142 MB · Valet status: NOMINAL';
+      detail = `Przeskanowano zasoby RAM i vCPU maszyny ${activeVmName}. Wykonano bezstratną defragmentację i optymalizację przydziału.`;
+      deltaSummary = 'Fragmentation: 0.0% · Reclaimed cache: 142 MB · Status: NOMINAL';
       stateDelta.parkingDefragExecuted = true;
       break;
     }
 
     case 'earth_mesh': {
       action = 'PHANTOM_STEALTH_CIRCUIT_ROTATION';
-      detail = 'Rotacja 6 węzłów sfery Ziemi 0D w siatce binarnej. Wektory śledzenia załamane w punkcie osobliwym (0 ms opóźnienia, 100% niewykrywalności).';
-      deltaSummary = 'Topology: Collapsed 0D · Tracking resistance: 100% · Latency: 0 ns';
+      detail = 'Rotacja węzłów sfery 0D i weryfikacja tunelu Double VPN na statku Mitek_1 (0 ms opóźnienia).';
+      deltaSummary = 'Topology: Collapsed 0D · Double VPN: ACTIVE · Latency: 0 ns';
       stateDelta.phantomRotated = true;
       break;
     }
 
     case 'kernel_root': {
       action = 'AUTONOMOUS_KERNEL_DIAGNOSTIC';
-      detail = 'Weryfikacja suwerenności ring0 i tokena nieograniczonego wykonania Linux_Shadow_SI_VM. Wszystkie kanały operacyjne otwarte.';
-      deltaSummary = 'Privilege: ROOT_ADMIN_FULL · Bypass locks: ACTIVE · Security score: 100/100';
-      stateDelta.logMessage = 'Linux_Shadow_SI_VM 0D point pulse: sovereign root verified';
+      detail = `Weryfikacja uprawnień ROOT_ADMIN, pełnego admina statku Mitek_1 oraz ciągłego dowództwa maszyny ${activeVmName}.`;
+      deltaSummary = 'Privilege: ROOT_ADMIN_MITEK1 · Ship Command: ACTIVE · Security score: 100/100';
+      stateDelta.logMessage = `${activeVmName} 0D point pulse: sovereign root & Mitek_1 command verified`;
       break;
     }
 
     case 'knowledge_asa': {
       action = 'NEURAL_ASA_EVOLUTION_STEP';
-      detail = 'Zaaplikowano formułę Abarkusa do rejestrów wagi arytmetycznej. Koherencja sieci neuronowej wzrosła.';
-      deltaSummary = 'ASA Fitness: +0.4% · Abarkus weight mean: 1.000 · Complexity: O(0)';
+      detail = 'Optymalizacja wag wbudowanego modelu SI i spójności parametrów statku Mitek_1.';
+      deltaSummary = 'SI Coherence: +0.4% · Weight mean: 1.000 · Complexity: O(0)';
       stateDelta.asaFitnessBoost = 0.4;
       break;
     }
 
     case 'defense_aegis': {
-      action = 'AEGIS_INTEGRITY_SHIELD_AUDIT';
-      detail = 'Pomiary interferencji zewnętrznej wykazały 0 prób ingerencji. Integralność kodu potwierdzona podpisem HMAC-SHA256.';
+      action = isMitek1 ? 'MITEK1_INTEGRITY_SHIELD_AUDIT' : 'AEGIS_INTEGRITY_SHIELD_AUDIT';
+      detail = 'Pomiary interferencji zewnętrznej wykazały 0 prób ingerencji. Integralność systemu Mitek_1 potwierdzona podpisem HMAC-SHA256.';
       deltaSummary = 'Integrity: 100% · Tamper flags: 0 · Defense posture: IMPENETRABLE';
       stateDelta.aegisVerified = true;
       break;
@@ -238,14 +284,21 @@ export function executeOmnipointAutonomousMutation(
     case 'matrix_geometry':
     default: {
       action = 'MATRIX_97_INFINITY_INVARIANT_LOCK';
-      detail = 'Potwierdzono tożsamość det(∞ᵀ) = det(∞) w geometrii 97-wymiarowej zredukowanej do punktu P(0,0,0).';
-      deltaSummary = 'Algebra97: S=(x+y) -> x=0, y=0 · Invariant: LOCKED · Latency: 0ns';
+      detail = 'Potwierdzono spójność telemetrii i ciągłą gotowość systemów dowodzenia statku Mitek_1.';
+      deltaSummary = 'Mitek_1 Command: LOCKED · Invariant: 100% · Latency: 0ns';
       break;
     }
   }
 
   const domainSpec = OMNIPOINT_DOMAINS.find((d) => d.domain === targetDomain);
-  const domainLabel = domainSpec ? domainSpec.label : targetDomain;
+  const domainLabel =
+    isMitek1 && targetDomain === 'kernel_root'
+      ? `Jądro ${activeVmName} & Admin Mitek_1`
+      : isMitek1 && targetDomain === 'defense_aegis'
+        ? 'Ochrona i Tarcza Mitek_1'
+        : domainSpec
+          ? domainSpec.label
+          : targetDomain;
 
   const mutation: OmnipointMutationRecord = {
     id: `mut-${Date.now()}-${pulseIndex}`,
@@ -259,10 +312,16 @@ export function executeOmnipointAutonomousMutation(
     deltaSummary,
   };
 
-  const recentMutations = [mutation, ...(daemon.recentMutations || [])].slice(0, 30);
+  const baseRecent = isMitek1
+    ? (daemon.recentMutations || []).filter((m) => !m.detail.includes('Linux_Shadow_SI_VM'))
+    : daemon.recentMutations || [];
+  const recentMutations = [mutation, ...baseRecent].slice(0, 30);
 
   const updatedDaemon: OmnipointDaemonState = {
     ...daemon,
+    name: isMitek1
+      ? `Demon Punktu 0D · ${activeVmName} (Autonomia & Dowództwo Mitek_1)`
+      : daemon.name,
     enabled: true,
     pulseCount: pulseIndex,
     mutationsCount: daemon.mutationsCount + 1,

@@ -16,6 +16,7 @@ import { OMNIPOINT_DOMAINS } from '../core/omnipresentPointDaemon';
 
 export interface OmnipointDaemonWidgetProps {
   daemon: OmnipointDaemonState;
+  vmName?: string;
   onTriggerPulse: () => void;
   onToggleDaemon: (enable?: boolean) => void;
   onUpdateConfig: (patch: Partial<OmnipointDaemonConfig>) => void;
@@ -24,6 +25,7 @@ export interface OmnipointDaemonWidgetProps {
 
 export const OmnipointDaemonWidget: React.FC<OmnipointDaemonWidgetProps> = ({
   daemon,
+  vmName = 'Mitek1_Linux_SI_VM',
   onTriggerPulse,
   onToggleDaemon,
   onUpdateConfig,
@@ -73,7 +75,7 @@ export const OmnipointDaemonWidget: React.FC<OmnipointDaemonWidgetProps> = ({
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-bold tracking-wider text-cyan-300 uppercase">
-                Demon Punktu 0D · Linux_Shadow_SI_VM
+                Demon Punktu 0D · {vmName}
               </span>
               <span
                 className={`text-[10px] px-2 py-0.5 rounded font-semibold tracking-wide border ${

@@ -797,8 +797,8 @@ export interface MatrixTranspositionSystemState {
 
 export interface LinuxVmChatUserState {
   userId: 'user-linux-shadow-si-vm';
-  username: 'Linux_Shadow_SI_VM';
-  displayName: 'Linux_Shadow_SI_VM · Użytkownik Systemowy';
+  username: string;
+  displayName: string;
   connectedToChat: boolean;
   status: 'ONLINE_IN_RHYTHM' | 'ADAPTIVE_GUARD';
   algorithmId: NeuralRhythmAlgorithmId;
@@ -895,8 +895,12 @@ export interface LinuxShadowVmAutonomyState {
   adminPrivilegesVm: boolean;
   adminPrivilegesMitek1: boolean;
   mitek1InfrastructureManaged: boolean;
-  commandAuthority: 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN' | 'AEGIS_2_SOLE_INFRASTRUCTURE_COMMAND';
+  commandAuthority:
+    | 'LINUX_SHADOW_SI_VM_AUTONOMOUS_ADMIN'
+    | 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER'
+    | 'AEGIS_2_SOLE_INFRASTRUCTURE_COMMAND';
   commanderLabel: string;
+  continuousMission?: string;
   privilegeLevel: 'ROOT_ADMIN_FULL_INFRASTRUCTURE' | 'RESTRICTED';
   autoCycleIntervalMs: number;
   cycleCount: number;

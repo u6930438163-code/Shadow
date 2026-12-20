@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { BUILT_IN_CHAT_MODEL } from '../core/vllmHybrid';
+import { LinuxVmAutonomyMitek1Panel } from './LinuxVmAutonomyMitek1Panel';
 import { OmnipointDaemonWidget } from './OmnipointDaemonWidget';
 import type {
+  Mitek1SubsystemId,
   OmnipointDaemonConfig,
   OmnipointDaemonState,
   VmResourcePatch,
@@ -12,6 +14,7 @@ export interface MitekVmMachinePanelProps {
   state: VmTransmissionState;
   provisioningVm: boolean;
   syncing: boolean;
+  linuxVmAutonomyBusy?: boolean;
   onProvisionVm: (options?: {
     vmName?: string;
     vcpu?: number;
@@ -21,6 +24,19 @@ export interface MitekVmMachinePanelProps {
   }) => Promise<{ ok: boolean; error?: string }>;
   onUpdateResources: (patch: VmResourcePatch) => Promise<{ ok: boolean; error?: string }>;
   onTriggerSync: (reason?: string) => Promise<void>;
+  onAutonomyAction?: (payload: {
+    action:
+      | 'enable_all'
+      | 'toggle_autonomy'
+      | 'toggle_vm_admin'
+      | 'toggle_mitek1_admin'
+      | 'run_cycle'
+      | 'manage_subsystem';
+    enabled?: boolean;
+    subsystemId?: Mitek1SubsystemId;
+    operation?: 'sync' | 'optimize' | 'toggle_auto';
+    reason?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   omnipointDaemon: OmnipointDaemonState;
   onTriggerOmnipointPulse: () => void;
   onToggleOmnipointDaemon: (enable?: boolean) => void;
@@ -31,9 +47,11 @@ export const MitekVmMachinePanel: React.FC<MitekVmMachinePanelProps> = ({
   state,
   provisioningVm,
   syncing,
+  linuxVmAutonomyBusy = false,
   onProvisionVm,
   onUpdateResources,
   onTriggerSync,
+  onAutonomyAction,
   omnipointDaemon,
   onTriggerOmnipointPulse,
   onToggleOmnipointDaemon,
@@ -87,6 +105,20 @@ export const MitekVmMachinePanel: React.FC<MitekVmMachinePanelProps> = ({
     {
       label: 'Ochrona i sieć',
       value: `Double VPN: ${state.doubleVpn.tunnelActive ? 'Aktywny' : 'Zablokowany'} · Kernel /root: ${state.kernelRoot?.unlocked ? 'Odblokowany' : 'Ograniczony'}`,
+    },
+    {
+      label: 'Działanie automatyczne 24/7',
+      value: `${state.linuxVmAutonomy?.enabled ? 'Aktywne 24/7' : 'Wstrzymane'} · Cykl #${state.linuxVmAutonomy?.cycleCount ?? 1} · Impulsy 0D: ${omnipointDaemon.pulseCount}`,
+    },
+    {
+      label: 'Uprawnienia administracyjne',
+      value: `${state.linuxVmAutonomy?.adminPrivilegesVm ? 'Pełny Admin VM (ROOT_ADMIN)' : 'Ograniczone'} · ${state.linuxVmAutonomy?.adminPrivilegesMitek1 ? 'Pełny Admin Statku Mitek_1' : 'Bez admina Mitek_1'}`,
+    },
+    {
+      label: 'Zadanie ciągłe',
+      value:
+        state.linuxVmAutonomy?.continuousMission ||
+        'Zarządzanie całą infrastrukturą (6/6) i dowodzenie statkiem Mitek_1 (24/7)',
     },
   ];
 
@@ -241,9 +273,18 @@ export const MitekVmMachinePanel: React.FC<MitekVmMachinePanelProps> = ({
         </form>
       </section>
 
+      {/* Continuous Ship Infrastructure & Command Panel */}
+      <LinuxVmAutonomyMitek1Panel
+        autonomy={state.linuxVmAutonomy}
+        vmName={state.endpoint.vmName}
+        busy={linuxVmAutonomyBusy}
+        onAction={onAutonomyAction ?? (async () => ({ ok: true }))}
+      />
+
       {/* Omnipoint 0D Autonomy Daemon Controls */}
       <OmnipointDaemonWidget
         daemon={omnipointDaemon}
+        vmName={state.endpoint.vmName}
         onTriggerPulse={onTriggerOmnipointPulse}
         onToggleDaemon={onToggleOmnipointDaemon}
         onUpdateConfig={onUpdateOmnipointConfig}

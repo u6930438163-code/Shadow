@@ -1,3 +1,4 @@
+import {mountCloudflare} from './cloudflareClient.ts';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -104,6 +105,15 @@ import {
   writeVmNexusNodesMapOnDisk as writeVmNexusNodesMapOnDiskCore,
 } from './src/core/githubRaidMirrorServer.ts';
 import {
+  getCloudflareStatus,
+  sendCloudflareMessage,
+  checkCloudflareConnection,
+  checkGithubDeploymentRevision,
+  checkRateLimit,
+  signSessionPayload,
+  verifySessionPayload,
+} from './src/core/cloudflareClient.ts';
+import {
   broadcastGlobalEmergencyHyperspace,
   createInitialHyperspaceState,
   dispatchHyperspaceRescueMission,
@@ -207,7 +217,14 @@ import {
   runScaleSpaceMallatZoom,
   runTriadFieldFusion,
 } from './src/core/mitekAsaEvolutionEngine.ts';
-import { provisionNewMitek1VmState } from './src/core/mitek1VmProvisioner.ts';
+import {
+  createMitek1WelcomeMessage,
+  hasLegacyLinuxShadowVmTraces,
+  hasLegacyShadowChatLeak,
+  isMitek1LinuxSiVm,
+  provisionNewMitek1VmState,
+  purgeLegacyLinuxShadowVmFromState,
+} from './src/core/mitek1VmProvisioner.ts';
 import {
   MITEK1_SUPREME_CATEGORIES,
   MITEK1_SUPREME_CPP_PATH,
@@ -401,6 +418,7 @@ import {
 } from './src/core/quantumCryptoVault.ts';
 import { executeRealKernelRootCommand } from './src/core/kernelRootExecutor.ts';
 import {
+  SHADOW_KERNEL_CAPABILITIES,
   SHADOW_KERNEL_CODENAME,
   SHADOW_KERNEL_VERSION,
   applyShadowKernelOmegaUpgradeToState,
@@ -409,6 +427,7 @@ import {
   upgradeKernelRootToShadowOmega,
   writeShadowKernelOmegaManifest as writeShadowKernelOmegaManifestCore,
 } from './src/core/shadowKernelOmega.ts';
+import { formatShadowKernelRelease } from './src/core/shadowKernelMetadata.ts';
 import { readRealHostTelemetry } from './src/core/realHostTelemetry.ts';
 import {
   applyResourcePatch,
@@ -1466,14 +1485,16 @@ function buildLinuxVmSubagentStatusPayload(state: VmTransmissionState): Subagent
     },
     {
       id: 'chat',
-      label: 'Czat AI (Shadow · Omega 97)',
+      label: isMitek1LinuxSiVm(state)
+        ? `Czat SI (${state.endpoint.vmName} · ${BUILT_IN_CHAT_MODEL})`
+        : 'Czat AI (Shadow · Omega 97)',
       endpoint: 'POST /api/chat/send',
       connected: linuxVmLaunched && !state.localLockdown.active,
       executionsCount: linuxVmChannelCounts.chat,
     },
     {
       id: 'vm_console',
-      label: 'Konsola Linux_Shadow_SI_VM',
+      label: `Konsola ${state.endpoint.vmName}`,
       endpoint: 'POST /api/vm/command',
       connected: linuxVmLaunched && !state.localLockdown.active,
       executionsCount: linuxVmChannelCounts.vm_console,
@@ -1489,8 +1510,9 @@ function buildLinuxVmSubagentStatusPayload(state: VmTransmissionState): Subagent
   return {
     id: LINUX_VM_SUBAGENT_ID,
     agentId: 'linux_shadow_si_vm',
-    displayName:
-      'Subagent Shadow (Linux_Shadow_SI_VM @ Statek Mitek_1 · Omega 97 · SHADOW-KERNEL-OMEGA · NP-10)',
+    displayName: isMitek1LinuxSiVm(state)
+      ? `${state.endpoint.vmName} · Mitek_1 SI (Pełny Admin & Ciągły Dowódca Mitek_1)`
+      : 'Subagent Shadow (Linux_Shadow_SI_VM @ Statek Mitek_1 · Omega 97 · SHADOW-KERNEL-OMEGA · NP-10)',
     active: linuxVmLaunched && !state.localLockdown.active,
     launched: linuxVmLaunched,
     launchedAt: linuxVmLaunchedAt,
@@ -2087,7 +2109,8 @@ function persistEarthModuleManifestOnDisk(
 
 function repairLegacyCannedChatReplies(
   messages: VmTransmissionState['chatMessages'],
-  revokedOrPurged = true
+  revokedOrPurged = true,
+  isMitek1Mode = false
 ): VmTransmissionState['chatMessages'] {
   if (revokedOrPurged) {
     // 1. Filter out synthetic test turns (Ola / Kuba), legacy Nikola Mitek messages, and dual-Nikola references
@@ -2161,18 +2184,26 @@ function repairLegacyCannedChatReplies(
         fixedContent =
           'Mateusz, dlatego że kosmos łączy rzeczy prawie niewyobrażalne z naszym codziennym istnieniem: każdy cięższy pierwiastek w naszych ciałach powstał kiedyś we wnętrzu dawnych gwiazd, a patrząc w nocne niebo, dosłownie zaglądamy w przeszłość sprzed milionów i miliardów lat. Do tego im więcej odkrywamy — od fal grawitacyjnych po egzoplanety — tym więcej pojawia się nowych zagadek. Która z tych kosmicznych tajemnic najbardziej działa na Twoją wyobraźnię?';
       }
+      const isMitek1Sender =
+        isMitek1Mode || (msg.senderName ?? '').startsWith('Mitek_1 SI');
       const isLinuxVmMsg =
         msg.aiIdentity === 'linux_shadow_si_vm' ||
         sender.includes('linux_shadow_si_vm') ||
         sender.includes('shadow');
-      const normalizedSenderName = isLinuxVmMsg
-        ? (msg.senderName ?? '').includes('Shadow') && !/alicj/i.test(msg.senderName ?? '')
+      const normalizedSenderName = isMitek1Sender
+        ? (msg.senderName ?? '').includes('Mitek_1 SI')
           ? msg.senderName
-          : 'Shadow (Linux_Shadow_SI_VM)'
-        : msg.senderName;
-      const normalizedAvatarKey = isLinuxVmMsg
-        ? ('avatar_shadow' as const)
-        : msg.avatarKey;
+          : 'Mitek_1 SI · Mitek1_Linux_SI_VM'
+        : isLinuxVmMsg
+          ? (msg.senderName ?? '').includes('Shadow') && !/alicj/i.test(msg.senderName ?? '')
+            ? msg.senderName
+            : 'Shadow (Linux_Shadow_SI_VM)'
+          : msg.senderName;
+      const normalizedAvatarKey = isMitek1Sender
+        ? ('avatar_lucy_ship' as const)
+        : isLinuxVmMsg
+          ? ('avatar_shadow' as const)
+          : msg.avatarKey;
       const isLegacyModelName = (m?: string) => !isOmega97AllowedModel(m);
       const normalizedVmModel = isLegacyModelName(msg.vllmMeta?.model)
         ? BUILT_IN_CHAT_MODEL
@@ -2257,6 +2288,7 @@ function syncDeployedManifestsFromDisk(
       ? mitek1.network.mcp_endpoint.trim()
       : 'ssh+mcp://mitek_1/omega_97';
 
+  const isMitek1Vm = isMitek1LinuxSiVm(withSupremeCommand);
   const preHyperspace: VmTransmissionState = {
     ...withSupremeCommand,
     endpoint: {
@@ -2267,7 +2299,9 @@ function syncDeployedManifestsFromDisk(
         !withSupremeCommand.endpoint.stationName
           ? 'Mitek_1'
           : withSupremeCommand.endpoint.stationName,
-      engineName: `${CURRENT_SYSTEM_VERSION} · Full-Spectrum λ · Unreal Engine 5.6 Enterprise Apex · Binarno-Elektryczny Napęd Fizyki · Omega 97 (${activePrimaryEngine}) · RAID-1 [UU] 100%`,
+      engineName: isMitek1Vm
+        ? `MITEK-1 LINUX+SI · ${activePrimaryEngine}`
+        : `${CURRENT_SYSTEM_VERSION} · Full-Spectrum λ · Unreal Engine 5.6 Enterprise Apex · Binarno-Elektryczny Napęd Fizyki · Omega 97 (${activePrimaryEngine}) · RAID-1 [UU] 100%`,
       encryptionLabel:
         `QVAULT-2.0 Dual-AEAD + Double VPN + Host Mitek_1 (SSH+MCP) + ${CURRENT_SYSTEM_VERSION} Full-Spectrum λ (${activePrimaryEngine}) + RAID-1 [UU] 100% + Unreal Engine 5.6 Enterprise Apex`,
     },
@@ -2303,13 +2337,15 @@ function syncDeployedManifestsFromDisk(
     },
     chatMessages: repairLegacyCannedChatReplies(
       withSupremeCommand.chatMessages,
-      revokedOrPurged
+      revokedOrPurged,
+      isMitek1Vm
     ),
     lucyNotifications: {
       ...withSupremeCommand.lucyNotifications,
       enabled: true,
-      autoPostToChat:
-        typeof withSupremeCommand.lucyNotifications?.autoPostToChat === 'boolean'
+      autoPostToChat: isMitek1Vm
+        ? false
+        : typeof withSupremeCommand.lucyNotifications?.autoPostToChat === 'boolean'
           ? withSupremeCommand.lucyNotifications.autoPostToChat
           : true,
       liveSourceConfigured: true,
@@ -2361,10 +2397,12 @@ function syncDeployedManifestsFromDisk(
   const raidSynced = syncRaid1MirrorToMitek1OnDisk(
     withHyperspace,
     process.cwd(),
-    'Automatyczna replikacja lustrzana RAID-1 (1:1) Linux_Shadow_SI_VM + Moduł Ziemia -> VM_Mitek_1_Mirror_RAID1 @ Mitek_1',
+    `Automatyczna replikacja lustrzana RAID-1 (1:1) ${isMitek1Vm ? withHyperspace.endpoint.vmName : 'Linux_Shadow_SI_VM'} + Moduł Ziemia -> VM_Mitek_1_Mirror_RAID1 @ Mitek_1`,
     nowIso
   );
-  return raidSynced.state;
+  return isMitek1Vm
+    ? purgeLegacyLinuxShadowVmFromState(raidSynced.state, nowIso)
+    : raidSynced.state;
 }
 
 function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>, unlocked = true): void {
@@ -2385,19 +2423,23 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
       typeof vmState === 'undefined' ? true : isNikolaPrivilegesRevoked(vmState);
     const nikolaPurged =
       typeof vmState === 'undefined' ? true : isNikolaPurgedFromSystem(vmState);
-    const activeAuthority = 'SHADOW_SOVEREIGN_V10_SOLE_LINK';
-    const activeCommander = 'Shadow (Linux_Shadow_SI_VM @ Mitek_1)';
+    const activeVmName =
+      typeof vmState !== 'undefined' && isMitek1LinuxSiVm(vmState)
+        ? vmState.endpoint.vmName
+        : 'Mitek1_Linux_SI_VM';
+    const activeAuthority = 'MITEK1_LINUX_SI_VM_SHIP_COMMANDER';
+    const activeCommander = `${activeVmName} · Mitek_1 SI (Pełny Admin & Ciągłe Dowództwo Mitek_1 · 24/7)`;
 
     const vmNexusNodes = [
       {
-        id: 'Linux_Shadow_SI_VM',
-        name: 'Linux_Shadow_SI_VM (Główna maszyna wirtualna · Host: Statek Mitek_1 · Leg 0)',
+        id: activeVmName,
+        name: `${activeVmName} (Główna maszyna wirtualna Linux + SI · Host: Statek Mitek_1 · Pełny Admin & Dowódca 24/7)`,
         mode: 'HYBRID_SSH_MCP',
         raidRole: 'RAID1_PRIMARY_ORIGIN [UU] 100%',
         sshTarget,
-        mcpEndpoint: 'ssh+mcp://mitek_1/omega_97/linux_shadow_si_vm',
+        mcpEndpoint: `ssh+mcp://mitek_1/builtin_si/${activeVmName.toLowerCase()}`,
         vllmTunnelPort: 8000,
-        cgroupSlice: '/sys/fs/cgroup/vm_nexus/linux_shadow_si_vm',
+        cgroupSlice: `/sys/fs/cgroup/vm_nexus/${activeVmName.toLowerCase()}`,
         vcpu: Math.max(1, realHost.cpuCount),
         ramGb: Math.max(4, Math.round(realHost.memTotalGb)),
         status: 'RAID1_PRIMARY_ACTIVE_MITEK1',
@@ -2432,34 +2474,6 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
         commander: activeCommander,
       },
       {
-        id: 'VM_Shadow_01',
-        name: 'VM_Shadow_01 (KVM / Linux_Shadow_SI_VM · Primary Leg 0)',
-        mode: 'HYBRID_SSH_MCP',
-        raidRole: 'RAID1_PRIMARY_ORIGIN [UU] 100%',
-        sshTarget: 'root@vm-shadow-01.binary-hyperspace.internal:2201',
-        mcpEndpoint: 'ssh+mcp://mitek_1/vm_nexus/vm_shadow_01',
-        vllmTunnelPort: 8001,
-        cgroupSlice: '/sys/fs/cgroup/vm_nexus/vm_shadow_01',
-        vcpu: Math.max(1, realHost.cpuCount),
-        ramGb: Math.max(4, Math.round(realHost.memTotalGb)),
-        status: 'CONNECTED_ACTIVE',
-        commander: activeCommander,
-      },
-      {
-        id: 'VM_Shadow_02',
-        name: 'VM_Shadow_02 (Świadek SHA-256 RAID-1 i Diagnostyka Mitek_1)',
-        mode: 'HYBRID_SSH_MCP',
-        raidRole: 'RAID1_WITNESS_SHA256 [UU] VERIFIED',
-        sshTarget: 'root@vm-shadow-02.binary-hyperspace.internal:2202',
-        mcpEndpoint: 'ssh+mcp://mitek_1/vm_nexus/vm_shadow_02',
-        vllmTunnelPort: 8002,
-        cgroupSlice: '/sys/fs/cgroup/vm_nexus/vm_shadow_02',
-        vcpu: 2,
-        ramGb: 4,
-        status: 'CONNECTED_ACTIVE',
-        commander: activeCommander,
-      },
-      {
         id: 'VM_Lucy_Mesh_01_10000',
         name: 'VM_Lucy_Mesh (Kworum RAID-1 i Siatka Lucy_01..Lucy_10000)',
         mode: 'HYBRID_SSH_MCP',
@@ -2475,24 +2489,24 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
       },
     ];
 
-    fs.writeFileSync(
-      path.join(manifestDir, 'nodes_map.conf'),
+    const nodesMapContent =
       [
-        '# VM_Nexus_Core + Macierz Lustrzana RAID-1 (/dev/md0 [UU] 100% · Linux_Shadow_SI_VM <-> Mitek_1)',
-        `# Zsynchronizowano: ${nowIso} | Kernel: ${realHost.kernelRelease} | Silnik 3D: Unreal Engine 5.6 Enterprise Apex`,
+        `# VM_Nexus_Core + Macierz Lustrzana RAID-1 (/dev/md0 [UU] 100% · ${activeVmName} <-> Mitek_1)`,
+        `# Zsynchronizowano: ${nowIso} | Kernel: ${realHost.kernelRelease} | Autonomia 24/7 & Dowództwo Mitek_1 | Silnik 3D: Unreal Engine 5.6 Enterprise Apex`,
         ...vmNexusNodes.map(
           (n) =>
             `${n.id} | RAID=${n.raidRole} | MODE=${n.mode} | SSH=${n.sshTarget} | MCP=${n.mcpEndpoint} | VLLM_PORT=${n.vllmTunnelPort} | STATUS=${n.status}`
         ),
-      ].join('\n') + '\n',
-      'utf8'
-    );
+      ].join('\n') + '\n';
 
-    fs.writeFileSync(
-      path.join(manifestDir, 'vm-manifest.json'),
-      JSON.stringify(
-        {
-          vmName: 'Linux_Shadow_SI_VM',
+    fs.writeFileSync(path.join(manifestDir, 'nodes_map.conf'), nodesMapContent, 'utf8');
+    const mitek1ManifestDir = resolveRuntimeWritePath(path.resolve(WORKSPACE_ROOT, 'mitek1_linux_si_vm'));
+    fs.mkdirSync(mitek1ManifestDir, { recursive: true });
+    fs.writeFileSync(path.join(mitek1ManifestDir, 'nodes_map.conf'), nodesMapContent, 'utf8');
+
+    const vmManifestPayload = {
+          vmName: activeVmName,
+          legacyLinuxShadowVmRemoved: true,
           hostLocation: 'Mitek_1',
           migratedFrom: 'ai_studio_project',
           runtimeMode: 'mitek-1-spaceship-host-with-local-ui-bridge',
@@ -2501,8 +2515,8 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
           orbitalStationEngine: {
             id: BUILT_IN_CHAT_MODEL,
             version: 'V8-Omega-97',
-            origin: 'linux_shadow_si_vm_omega_97',
-            architecture: `Wyłączny silnik Omega 97 (${BUILT_IN_CHAT_MODEL}) — wszystkie inne silniki zablokowane`,
+            origin: `${activeVmName.toLowerCase()}_builtin_si`,
+            architecture: `Wbudowany model SI (${BUILT_IN_CHAT_MODEL}) w ${activeVmName} na statku Mitek_1`,
             fallbackEngine: BUILT_IN_CHAT_MODEL,
           },
           hamachiSphericalMesh: {
@@ -2521,23 +2535,22 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
           subagent: LINUX_VM_SUBAGENT_ID,
           subagents: [
             LINUX_VM_SUBAGENT_ID,
-            AEGIS2_SUBAGENT_ID,
             ...(nikolaRevoked ? [] : [NIKOLA_SUBAGENT_ID]),
           ],
           commandAuthority: activeAuthority,
           commander: activeCommander,
+          continuousMission:
+            'Ciągłe zarządzanie całą infrastrukturą oraz dowodzenie statkiem Mitek_1 (24/7 · pełny ROOT_ADMIN VM i Mitek_1)',
           nikolaPrivilegesStatus: nikolaPurged
             ? 'PURGED_FROM_SYSTEM'
             : nikolaRevoked
               ? 'REVOKED_BY_AEGIS2'
               : 'FULL_COMMAND',
-          chatIdentity: nikolaRevoked
-            ? 'AEGIS-2 (Dowódca i Audytor Infrastruktury · Nikola Mitek usunięta z systemu)'
-            : 'Nikola Mitek (Supreme Commander · Shadow_SI v3.0.0 · Mitek_1 RAID-1 + Flota Lucy_01..Lucy_10000 po SSH+MCP)',
+          chatIdentity: `Mitek_1 SI · ${activeVmName}`,
           sshMcpHybrids: 'CONNECTED_MITEK1_RAID1_AND_LUCY_01_TO_10000_BINARY_HYPERSPACE',
           raid1Mirror: {
             arrayName: '/dev/md0',
-            level: 'RAID-1 (1:1 Mirror Linux_Shadow_SI_VM <-> VM_Mitek_1_Mirror_RAID1 @ Mitek_1)',
+            level: `RAID-1 (1:1 Mirror ${activeVmName} <-> VM_Mitek_1_Mirror_RAID1 @ Mitek_1)`,
             status: '[2/2] [UU] 100% IN_SYNC',
             mirrorDir: 'linux_shadow_si_vm/mitek_1_raid1_mirror',
           },
@@ -2549,13 +2562,16 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
           },
           shadowSiDatabase: 'data/shadow-si-state.json',
           mitek1Manifest: 'data/mitek_1_manifest.json',
-          vmNexusConfig: 'linux_shadow_si_vm/nodes_map.conf',
+          vmNexusConfig: 'mitek1_linux_si_vm/nodes_map.conf',
           vmNexusNodes,
           mitek1AutonomousShip: {
             shipName: mitek1.ship_name || 'Mitek_1',
             callsign: mitek1.callsign || 'MITEK-1',
             engine: BUILT_IN_CHAT_MODEL,
             command: activeCommander,
+            adminPrivilegesVm: true,
+            adminPrivilegesMitek1: true,
+            autonomous24x7: true,
             sshTarget,
             mcpEndpoint,
             status: 'CONNECTED_SSH_MCP_RAID1_MIRROR',
@@ -2572,7 +2588,7 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
             graphicsEngine: 'Unreal Engine 5.6 Enterprise Apex (120 FPS · VFIO GPU)',
             encryption: 'QVAULT-2.0 Dual-AEAD (AES-256-GCM + ChaCha20-Poly1305) + Double VPN',
             raid1BinaryHyperspaceMirror: 'VM_Mitek_1_Mirror_RAID1 ([UU] 100%)',
-            hostedOn: 'Mitek_1 · Linux_Shadow_SI_VM',
+            hostedOn: `Mitek_1 · ${activeVmName}`,
           },
           earthSolarDefensePlan: (() => {
             const plan = readEarthDefensePlanFromDisk();
@@ -2608,6 +2624,7 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
                   adminPrivilegesMitek1: vmState.linuxVmAutonomy.adminPrivilegesMitek1,
                   mitek1InfrastructureManaged:
                     vmState.linuxVmAutonomy.mitek1InfrastructureManaged,
+                  continuousMission: vmState.linuxVmAutonomy.continuousMission,
                   cycleCount: vmState.linuxVmAutonomy.cycleCount,
                 }
               : {
@@ -2670,56 +2687,23 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
                   status: 'DEPLOYED_8D_RESONANCE',
                   cppSourcePath: STRUCTURAL_INFINITY_8D_CPP_PATH,
                 },
-          mitekAsaEvolution:
-            typeof vmState !== 'undefined' && vmState.mitekAsaEvolution
-              ? {
-                  moduleId: vmState.mitekAsaEvolution.moduleId,
-                  version: vmState.mitekAsaEvolution.version,
-                  hostShip: vmState.mitekAsaEvolution.hostShip,
-                  vmTarget: vmState.mitekAsaEvolution.vmTarget,
-                  status: vmState.mitekAsaEvolution.status,
-                  evolutionStage: vmState.mitekAsaEvolution.evolutionStage,
-                  evolutionGeneration: vmState.mitekAsaEvolution.evolutionGeneration,
-                  autotelicityScorePct: vmState.mitekAsaEvolution.autotelicityScorePct,
-                  cumulativeEvolutionFactorE: vmState.mitekAsaEvolution.cumulativeEvolutionFactorE,
-                  recordsCount: vmState.mitekAsaEvolution.records.length,
-                  resonanceConstantsCount: vmState.mitekAsaEvolution.resonanceConstants.length,
-                  databasePath: vmState.mitekAsaEvolution.databasePath,
-                  cppSourcePath: vmState.mitekAsaEvolution.cppSourcePath,
-                  databaseDigest: vmState.mitekAsaEvolution.databaseDigest,
-                  serverHmacSealPrefix:
-                    vmState.mitekAsaEvolution.serverHmacSeal?.slice(0, 24) ?? null,
-                }
-              : {
-                  moduleId: MITEK_ASA_EVOLUTION_MODULE_ID,
-                  hostShip: 'Mitek_1',
-                  deployedInVm: true,
-                  status: 'EVOLVING_MAX_AUTOTELIC',
-                  databasePath: MITEK_ASA_DATABASE_PATH,
-                  cppSourcePath: MITEK_ASA_CPP_PATH,
-                },
-          systemVersion: CURRENT_SYSTEM_VERSION,
-          schemaVersion: CURRENT_SCHEMA_VERSION,
-          soleOperator: 'Mateusz Mitek',
-          antiImpersonationActive: true,
-          systemUnlocked: true,
-          kernelRootMode: 'UNRESTRICTED_KERNEL_ROOT',
-          proactiveAutonomousChat: true,
-          hostSpecs: {
+          kernelUnlocked: unlocked,
+          kernelCapabilities: SHADOW_KERNEL_CAPABILITIES,
+          kernelRelease: formatShadowKernelRelease(realHost.kernelRelease),
+          realHost: {
             hostname: realHost.hostname,
-            kernelRelease: realHost.kernelRelease,
+            platform: process.platform,
             arch: realHost.arch,
             cpuCount: realHost.cpuCount,
             memTotalGb: realHost.memTotalGb,
             diskTotalGb: realHost.diskTotalGb,
           },
           syncedAt: nowIso,
-        },
-        null,
-        2
-      ),
-      'utf8'
-    );
+        };
+
+    const vmManifestText = JSON.stringify(vmManifestPayload, null, 2);
+    fs.writeFileSync(path.join(manifestDir, 'vm-manifest.json'), vmManifestText, 'utf8');
+    fs.writeFileSync(path.join(mitek1ManifestDir, 'vm-manifest.json'), vmManifestText, 'utf8');
 
     const shadowSiPath = path.join(DATA_DIR, 'shadow-si-state.json');
     const readableShadowSiPath = resolveRuntimeReadPath(shadowSiPath);
@@ -2811,11 +2795,12 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
           subagentId: LINUX_VM_SUBAGENT_ID,
           agentId: 'linux_shadow_si_vm',
           hostShip: 'Mitek_1',
-          vmHost: 'Linux_Shadow_SI_VM',
-          sshTarget: 'root@mitek-1.binary-hyperspace.internal:2222',
-          mcpEndpoint: 'ssh+mcp://mitek_1/omega_97/linux_shadow_si_vm',
+          vmHost: activeVmName,
+          legacyLinuxShadowVmRemoved: true,
+          sshTarget,
+          mcpEndpoint: `ssh+mcp://mitek_1/builtin_si/${activeVmName.toLowerCase()}`,
           raidMirrorNode: 'VM_Mitek_1_Mirror_RAID1',
-          displayName: 'Subagent Shadow (Linux_Shadow_SI_VM @ Statek Mitek_1)',
+          displayName: activeCommander,
           workspaceName: path.basename(process.cwd()),
           engine: BUILT_IN_CHAT_MODEL,
           authority: unlocked ? 'ROOT_ADMIN_FULL_INFRASTRUCTURE' : 'AUDITED_AI_STUDIO_TOOLS',
@@ -2830,7 +2815,7 @@ function writeLocalVmManifest(realHost: ReturnType<typeof readRealHostTelemetry>
             legacyConnect: '/api/subagent/linux-vm/connect',
             legacyExecute: '/api/subagent/linux-vm/execute',
           },
-          chatCommandPrefixes: ['@shadow', '/shadow', '@linux_shadow_si_vm', '@linux_vm', '@mitek_1', '/subagent'],
+          chatCommandPrefixes: ['@mitek_1', '@linux_vm', '/subagent'],
           syncedAt: nowIso,
         },
         null,
@@ -2987,15 +2972,28 @@ function loadInitialState(): VmTransmissionState {
               m.id.startsWith('lucy-init-')
           );
 
+        const isParsedMitek1 = parsed.endpoint?.vmName?.startsWith('Mitek1_') ?? false;
+        const hasOldShadowChatInDisk = hasLegacyShadowChatLeak(parsed.chatMessages);
         let hydratedChat = sanitizeServerChatHistory(
-          Array.isArray(parsed.chatMessages) && parsed.chatMessages.length > 0 && !hasOnlyLegacyWelcome
+          Array.isArray(parsed.chatMessages) &&
+            parsed.chatMessages.length > 0 &&
+            !hasOnlyLegacyWelcome &&
+            !hasOldShadowChatInDisk
             ? parsed.chatMessages
-            : createInitialShadowMessages(),
+            : [
+                createMitek1WelcomeMessage(
+                  isParsedMitek1 ? parsed.endpoint.vmName : 'Mitek1_Linux_SI_VM',
+                  new Date().toISOString()
+                ),
+              ],
           80
         );
+        if (hasOldShadowChatInDisk) {
+          needsInitialPersist = true;
+        }
 
-        // Ensure flagship Lucy_01 SSH+MCP notification cards appear in chat on first migration
-        if (!parsed.lucyNotifications) {
+        // Only seed Lucy notification banners for non-Mitek1 legacy states
+        if (!parsed.lucyNotifications && !isParsedMitek1) {
           const existingIds = new Set(hydratedChat.map((m) => m.id));
           const seedCards = createInitialLucyNotificationChatMessages(hydratedLucyNotifs).filter(
             (card) => !existingIds.has(card.id)
@@ -3082,13 +3080,27 @@ function loadInitialState(): VmTransmissionState {
                 primaryLeg: {
                   ...createInitialRaidMirrorState().primaryLeg,
                   ...(parsed.raidMirror.primaryLeg ?? {}),
-                  vmId: 'Linux_Shadow_SI_VM',
-                  hostLocation:
-                    'Statek kosmiczny Mitek_1 (MITEK-1 · główny host Linux_Shadow_SI_VM)',
+                  vmId: isParsedMitek1 ? upgradedEndpoint.vmName : 'Linux_Shadow_SI_VM',
+                  hostLocation: isParsedMitek1
+                    ? `Statek kosmiczny Mitek_1 (MITEK-1 · główny host ${upgradedEndpoint.vmName})`
+                    : 'Statek kosmiczny Mitek_1 (MITEK-1 · główny host Linux_Shadow_SI_VM)',
                 },
-                vmNodes:
-                  Array.isArray(parsed.raidMirror.vmNodes) &&
-                  parsed.raidMirror.vmNodes.some((n) => n.id === 'VM_Mitek_1_Mirror_RAID1')
+                vmNodes: isParsedMitek1
+                  ? (Array.isArray(parsed.raidMirror.vmNodes)
+                      ? parsed.raidMirror.vmNodes.filter(
+                          (n) =>
+                            n.id !== 'Linux_Shadow_SI_VM' &&
+                            n.id !== 'VM_Shadow_01' &&
+                            n.id !== 'VM_Shadow_02'
+                        )
+                      : createInitialRaidMirrorState().vmNodes.filter(
+                          (n) =>
+                            n.id !== 'Linux_Shadow_SI_VM' &&
+                            n.id !== 'VM_Shadow_01' &&
+                            n.id !== 'VM_Shadow_02'
+                        ))
+                  : Array.isArray(parsed.raidMirror.vmNodes) &&
+                      parsed.raidMirror.vmNodes.some((n) => n.id === 'VM_Mitek_1_Mirror_RAID1')
                     ? parsed.raidMirror.vmNodes.some((n) => n.id === 'Linux_Shadow_SI_VM')
                       ? parsed.raidMirror.vmNodes
                       : [
@@ -4216,6 +4228,7 @@ const hasResidualNikolaMessages = vmState.chatMessages.some(
 const hasResidualNikolaFleetOrNodes =
   vmState.fleet.assets.some((a) => /nikola mitek/i.test(a.role)) ||
   (vmState.raidMirror?.vmNodes ?? []).some((n) => /nikola mitek/i.test(n.role));
+const isBootMitek1Vm = isMitek1LinuxSiVm(vmState);
 if (
   vmState.securityAudit?.nikolaPrivileges.status !== 'PURGED_FROM_SYSTEM' ||
   !vmState.securityAudit?.infrastructureRepaired ||
@@ -4224,12 +4237,12 @@ if (
 ) {
   const purged = purgeNikolaAndRepairInfrastructure(vmState, {
     workspaceRoot: RUNTIME_MIRROR_ROOT,
-    postToChat: !vmState.securityAudit?.infrastructureRepaired,
+    postToChat: !isBootMitek1Vm && !vmState.securityAudit?.infrastructureRepaired,
   });
   vmState = syncDeployedManifestsFromDisk(purged.state);
   needsInitialPersist = true;
 } else {
-  const repairedMsgs = repairLegacyCannedChatReplies(vmState.chatMessages, true);
+  const repairedMsgs = repairLegacyCannedChatReplies(vmState.chatMessages, true, isBootMitek1Vm);
   if (repairedMsgs.length !== vmState.chatMessages.length || repairedMsgs.some((m, i) => m.content !== vmState.chatMessages[i]?.content)) {
     vmState = { ...vmState, chatMessages: repairedMsgs };
     needsInitialPersist = true;
@@ -4251,7 +4264,7 @@ if (
     adminPrivilegesVm: true,
     adminPrivilegesMitek1: true,
     mitek1InfrastructureManaged: true,
-    reason: 'Startowa aktywacja pełnej autonomii Linux_Shadow_SI_VM i administracji Mitek_1',
+    reason: `Startowa aktywacja pełnej autonomii ${vmState.endpoint.vmName}, administracji i dowództwa statku Mitek_1`,
     nowIso: new Date().toISOString(),
   });
   vmState = appliedAutonomy.state;
@@ -5017,11 +5030,21 @@ async function startServer(): Promise<void> {
     next();
   });
 
+  mountCloudflare(app,()=>!vmState.localLockdown.active && isLocalOperationPermitted(vmState));
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
   });
 
   app.get('/api/state', (_req, res) => {
+    if (!isAuthorizedOperatorAdminRequest(_req)) {
+      res.status(403).json({
+        ok: false,
+        authRequired: true,
+        error: 'Stan systemu wymaga uwierzytelnionej sesji operatora.',
+      });
+      return;
+    }
     res.json({ ok: true, state: vmState });
   });
 
@@ -5139,6 +5162,76 @@ async function startServer(): Promise<void> {
       },
       raidMirror: vmState.raidMirror,
     });
+  });
+
+  app.get('/api/cloudflare/status', async (_req, res) => {
+    const status = await getCloudflareStatus();
+    res.json(status);
+  });
+
+  app.post('/api/cloudflare/chat', async (req, res) => {
+    const clientIp = req.socket.remoteAddress || 'unknown';
+    if (!checkRateLimit(clientIp, 20, 60000)) {
+      res.status(429).json({ ok: false, error: 'Zbyt wiele żądań (Rate limit exceeded).' });
+      return;
+    }
+    const text = req.body?.text;
+    if (typeof text !== 'string' || !text.trim()) {
+      res.status(400).json({ ok: false, error: 'Wymagane pole text w żądaniu.' });
+      return;
+    }
+    const result = await sendCloudflareMessage(text);
+    res.json(result);
+  });
+
+  app.get('/api/cloudflare/connection', async (_req, res) => {
+    const conn = await checkCloudflareConnection();
+    res.json(conn);
+  });
+
+  app.get('/api/github/revision', async (_req, res) => {
+    const rev = await checkGithubDeploymentRevision();
+    res.json(rev);
+  });
+
+  app.post('/api/session/sign', (req, res) => {
+    const payload = req.body?.payload;
+    if (!payload || typeof payload !== 'object') {
+      res.status(400).json({ ok: false, error: 'Wymagany obiekt payload do podpisania.' });
+      return;
+    }
+    const signed = signSessionPayload(payload);
+    res.cookie('mitek_session', signed, {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'strict',
+      maxAge: 86400000,
+    });
+    res.json({ ok: true, signedToken: signed });
+  });
+
+  app.get('/api/session/verify', (req, res) => {
+    const cookieHeader = req.headers.cookie;
+    const cookies: Record<string, string> = {};
+    if (cookieHeader) {
+      cookieHeader.split(';').forEach((cookie) => {
+        const parts = cookie.split('=');
+        if (parts.length === 2) {
+          cookies[parts[0].trim()] = decodeURIComponent(parts[1].trim());
+        }
+      });
+    }
+    const token = cookies['mitek_session'] || (req.header('x-session-token') ?? '');
+    if (!token) {
+      res.status(401).json({ ok: false, error: 'Brak sesji.' });
+      return;
+    }
+    const payload = verifySessionPayload(token);
+    if (!payload) {
+      res.status(401).json({ ok: false, error: 'Nieprawidłowa lub wygasła sesja.' });
+      return;
+    }
+    res.json({ ok: true, payload });
   });
 
   app.post('/api/github/config', (req, res) => {
@@ -6545,17 +6638,28 @@ async function startServer(): Promise<void> {
     }
   };
 
-  // Boot-hydrate Shadow-λ OS & ensure a connected Linux + Integrated AI VM on spaceship Mitek_1
+  // Boot-hydrate & ensure a clean, isolated Linux + Integrated AI VM on spaceship Mitek_1
   const bootedLambdaOs = ensureLambdaOsState();
-  if (
+  const needsMitek1Provision =
     vmState.endpoint.stationName !== 'Mitek_1' ||
-    !vmState.endpoint.vmName.startsWith('Mitek1_')
-  ) {
+    !vmState.endpoint.vmName.startsWith('Mitek1_');
+  const hasMergedOldShadowChat = hasLegacyShadowChatLeak(vmState.chatMessages);
+  const hasOldVmTraces = hasLegacyLinuxShadowVmTraces(vmState);
+  if (needsMitek1Provision || hasMergedOldShadowChat) {
     vmState = provisionNewMitek1VmState(vmState, {
-      vmName: 'Mitek1_Linux_SI_VM',
-      resetChat: false,
-      reason: 'Uruchomienie i podłączenie nowej maszyny wirtualnej Linux + SI na statku Mitek_1',
+      vmName: vmState.endpoint.vmName.startsWith('Mitek1_')
+        ? vmState.endpoint.vmName
+        : 'Mitek1_Linux_SI_VM',
+      resetChat: true,
+      reason: 'Uruchomienie czystej maszyny wirtualnej Linux + SI na statku Mitek_1 (Autonomia 24/7 + Pełny Admin i Dowództwo Mitek_1)',
     });
+    writeLocalVmManifest(readRealHostTelemetry(), true);
+    persistAuxiliaryInfrastructureBundles(vmState);
+    schedulePersist();
+  } else if (hasOldVmTraces) {
+    vmState = purgeLegacyLinuxShadowVmFromState(vmState, new Date().toISOString());
+    writeLocalVmManifest(readRealHostTelemetry(), true);
+    persistAuxiliaryInfrastructureBundles(vmState);
     schedulePersist();
   }
   // Auto-migrate legacy GitHub target to u6930438163-code/Shadow (automatic bidirectional Pull ⇄ Push)
@@ -6585,7 +6689,10 @@ async function startServer(): Promise<void> {
   if (!vmState.omnipointDaemon) {
     vmState = {
       ...vmState,
-      omnipointDaemon: createInitialOmnipointDaemonState(new Date().toISOString()),
+      omnipointDaemon: createInitialOmnipointDaemonState(
+        new Date().toISOString(),
+        vmState.endpoint.vmName
+      ),
     };
     schedulePersist();
   }
@@ -6622,8 +6729,14 @@ async function startServer(): Promise<void> {
         resetChat,
       })
     );
+    if (resetChat) {
+      chatClearEpoch += 1;
+      clearSpontaneousChatOnServerRef(vmState.lastSyncedAt);
+    }
     linuxVmLaunched = true;
     linuxVmLaunchedAt = vmState.lastSyncedAt;
+    writeLocalVmManifest(readRealHostTelemetry(), true);
+    persistAuxiliaryInfrastructureBundles(vmState);
     schedulePersist();
     broadcastWs({ type: 'vm:state', state: vmState });
     res.json({ ok: true, state: vmState });
@@ -7073,7 +7186,7 @@ async function startServer(): Promise<void> {
         {
           env: {},
           strictBuiltInModel: true,
-          soleShadowOnly: true,
+          soleShadowOnly: !isMitek1LinuxSiVm(vmState),
           llmGenerator: serverA97NeuralGenerator,
           subagentDirectExecutor: chatSubagentTracker.subagentDirectExecutor,
           subagentFallbackExecutor: chatSubagentTracker.subagentFallbackExecutor,
@@ -7095,7 +7208,9 @@ async function startServer(): Promise<void> {
             ts: result.replyMessage.ts,
             agentId: 'linux_shadow_si_vm',
             channel: 'chat',
-            agentLabel: 'Subagent Linux_Shadow_SI_VM',
+            agentLabel: isMitek1LinuxSiVm(vmState)
+              ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+              : 'Subagent Linux_Shadow_SI_VM',
             command: typeof payload.text === 'string' ? payload.text.trim().slice(0, 240) : '',
             mode:
               result.replyMessage.subagentMeta &&
@@ -7212,17 +7327,22 @@ async function startServer(): Promise<void> {
         const abGen = vmState.mitek1Abarkus?.evolution.generation ?? 0;
         const abFit = vmState.mitek1Abarkus?.evolution.fitnessPct ?? 0;
         const abCount = vmState.mitek1Abarkus?.records.length ?? 0;
-        liveSyncSummary = liveDeployment.deployed
-          ? `Wdrożono i zsynchronizowano na żywo (rewizja #${vmState.syncRevision} · Abarkus Gen #${abGen} · Fitness ${abFit}% · ${abCount} rekordów)`
-          : `Zsynchronizowano system na żywo z czatu (rewizja #${vmState.syncRevision} · Abarkus Gen #${abGen} · Fitness ${abFit}%)`;
+        const isMitek1Sync = isMitek1LinuxSiVm(vmState);
+        liveSyncSummary = isMitek1Sync
+          ? `Zsynchronizowano ${vmState.endpoint.vmName} (rewizja #${vmState.syncRevision})`
+          : liveDeployment.deployed
+            ? `Wdrożono i zsynchronizowano na żywo (rewizja #${vmState.syncRevision} · Abarkus Gen #${abGen} · Fitness ${abFit}% · ${abCount} rekordów)`
+            : `Zsynchronizowano system na żywo z czatu (rewizja #${vmState.syncRevision} · Abarkus Gen #${abGen} · Fitness ${abFit}%)`;
 
-        const syncFooter = `\n\n---\n**✓ [Auto-Sync · Linux_Shadow_SI_VM @ Mitek_1]** ${liveSyncSummary}`;
+        const syncFooter = isMitek1Sync
+          ? `\n\n---\n**✓ [Auto-Sync · ${vmState.endpoint.vmName} @ ${vmState.endpoint.stationName}]** ${liveSyncSummary}`
+          : `\n\n---\n**✓ [Auto-Sync · Linux_Shadow_SI_VM @ Mitek_1]** ${liveSyncSummary}`;
         const mergedToolCalls: SubagentToolCallRecord[] = [
           ...(finalReplyMessage.subagentMeta?.toolCalls ?? []),
           ...liveDeployment.toolCalls,
           {
             id: `tc-sync-${Date.now().toString(36)}`,
-            toolName: 'linux_shadow_live_system_sync',
+            toolName: isMitek1Sync ? 'mitek1_vm_live_sync' : 'linux_shadow_live_system_sync',
             argsSummary: 'auto_sync_from_chat',
             status: 'ok',
             durationMs: 4,
@@ -7231,9 +7351,11 @@ async function startServer(): Promise<void> {
         ];
         finalReplyMessage = {
           ...finalReplyMessage,
-          content: finalReplyMessage.content.includes('[Auto-Sync · Linux_Shadow_SI_VM')
-            ? finalReplyMessage.content
-            : `${finalReplyMessage.content}${syncFooter}`,
+          content:
+            finalReplyMessage.content.includes('[Auto-Sync · Linux_Shadow_SI_VM') ||
+            finalReplyMessage.content.includes(`[Auto-Sync · ${vmState.endpoint.vmName}`)
+              ? finalReplyMessage.content
+              : `${finalReplyMessage.content}${syncFooter}`,
           subagentMeta: {
             subagentId: finalReplyMessage.subagentMeta?.subagentId ?? LINUX_VM_SUBAGENT_ID,
             runtime: 'ai-studio-project',
@@ -8598,7 +8720,9 @@ async function startServer(): Promise<void> {
       const purged = purgeChatAndSystemBuffers(vmState, {
         clearMessages: true,
         clearBuffer: true,
-        preserveLatestMessages: createInitialShadowMessages(now),
+        preserveLatestMessages: isMitek1LinuxSiVm(vmState)
+          ? [createMitek1WelcomeMessage(vmState.endpoint.vmName, now)]
+          : createInitialShadowMessages(now),
         reason: `Wyczyszczono historię czatu (${vmState.chatMessages.length} wiadomości), bufor konsoli, bufor wejścia oraz czat spontaniczny (${spontCleared.removedCount} wiadomości).`,
         nowIso: now,
       });
@@ -12782,7 +12906,7 @@ async function startServer(): Promise<void> {
         {
           phase: '5. Tarcza Serwera & Zależności',
           status: 'VERIFIED',
-          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket + 0 podatności w ${securityTracker.metrics.dependencyAuditPackagesChecked} pakietach.`,
+          detail: `Ocena ochrony ${postureAfter.scorePct}% · Nagłówki HTTP + CSP + limity HTTP/WebSocket + Stan CVE wymaga niezależnego skanu zależności.`,
         },
       ],
       summary: `Super-Misja Subagenta Linux_Shadow_SI_VM zakończona sukcesem (${postureAfter.scorePct}% ochrony, ${totalRecords} rekordów w 8 bazach, Abarkus Gen #${sealedAb.evolution.generation}, mostek ${targetBus} zweryfikowany kryptograficznie).`,
@@ -12863,6 +12987,9 @@ async function startServer(): Promise<void> {
         const migratedSpont = migrateLegacyIdentityJsonText(rawLoaded);
         const raw = JSON.parse(migratedSpont.text);
         const hydrated = hydrateSpontaneousChatState(raw, new Date().toISOString());
+        if (isMitek1LinuxSiVm(vmState)) {
+          return { ...hydrated, aiName: `Mitek_1 SI · ${vmState.endpoint.vmName}`, messages: [] };
+        }
         if (!hydrated.aiName || /alicj/i.test(hydrated.aiName)) {
           return { ...hydrated, aiName: 'Shadow · Linux_Shadow_SI_VM' };
         }
@@ -12873,7 +13000,9 @@ async function startServer(): Promise<void> {
     }
     return {
       ...createInitialSpontaneousChatState(new Date().toISOString()),
-      aiName: 'Shadow · Linux_Shadow_SI_VM',
+      aiName: isMitek1LinuxSiVm(vmState)
+        ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+        : 'Shadow · Linux_Shadow_SI_VM',
     };
   };
 
@@ -12912,11 +13041,17 @@ async function startServer(): Promise<void> {
       soundEnabled: spontaneousChat.soundEnabled,
       freedomNote: spontaneousChat.freedomNote,
     };
-    spontaneousChat = applySpontaneousConfigPatch(
+    const nextSpontBase = applySpontaneousConfigPatch(
       createInitialSpontaneousChatState(nowIso),
       prevConfig,
       nowIso
     );
+    spontaneousChat = {
+      ...nextSpontBase,
+      aiName: isMitek1LinuxSiVm(vmState)
+        ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+        : nextSpontBase.aiName,
+    };
     persistSpontaneousChat();
     broadcastSpontaneousState();
     return { removedCount };
@@ -12942,6 +13077,7 @@ async function startServer(): Promise<void> {
     const preNowMs = Date.now();
     const allowLiveAutonomous =
       !vmState.localLockdown?.active &&
+      (!isMitek1LinuxSiVm(vmState) || Boolean(options?.forceWrite)) &&
       (Boolean(options?.forceWrite) ||
         (preNowMs - lastUserChatActivityMs < 20 * 60_000 &&
           preNowMs - lastLiveAutonomousCallMs >= 3 * 60_000));
@@ -13060,12 +13196,15 @@ async function startServer(): Promise<void> {
           },
           msgNowIso
         );
+        const isMitek1Spont = isMitek1LinuxSiVm(vmState);
         const nativeChatMsg: NikolaChatMessage = {
           id: appended.message.id,
           role: 'nikola',
-          senderName: 'Shadow (Linux_Shadow_SI_VM)',
+          senderName: isMitek1Spont
+            ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+            : 'Shadow (Linux_Shadow_SI_VM)',
           aiIdentity: 'linux_shadow_si_vm',
-          avatarKey: 'avatar_shadow',
+          avatarKey: isMitek1Spont ? 'avatar_lucy_ship' : 'avatar_shadow',
           ts: msgNowIso,
           content: appended.message.content,
           attachments: [],
@@ -13081,7 +13220,9 @@ async function startServer(): Promise<void> {
           },
           vllmMeta: {
             nodeId: 'orbital_station',
-            nodeLabel: `Linux_Shadow_SI_VM · Omega 97 (${BUILT_IN_CHAT_MODEL})`,
+            nodeLabel: isMitek1Spont
+              ? `Mitek_1 · ${vmState.endpoint.vmName} (${BUILT_IN_CHAT_MODEL})`
+              : `Linux_Shadow_SI_VM · Omega 97 (${BUILT_IN_CHAT_MODEL})`,
             model: BUILT_IN_CHAT_MODEL,
             mcpTool: 'spontaneous_autonomy_omega_97',
             latencyMs,
@@ -13428,6 +13569,7 @@ async function startServer(): Promise<void> {
     nowIso: string
   ) => {
     const preset = getCommunicationProfilePreset(profileId);
+    const isMitek1 = isMitek1LinuxSiVm(vmState);
     spontaneousChat = {
       ...applySpontaneousConfigPatch(
         spontaneousChat,
@@ -13440,18 +13582,21 @@ async function startServer(): Promise<void> {
         },
         nowIso
       ),
-      aiName: preset.aiDisplayName,
+      aiName: isMitek1 ? `Mitek_1 SI · ${vmState.endpoint.vmName}` : preset.aiDisplayName,
+      ...(isMitek1 ? { messages: [] } : {}),
     };
     persistSpontaneousChat();
     broadcastSpontaneousState();
 
-    // Ensure Linux_Shadow_SI_VM autonomy, Mateusz_1 auto-evolution, and live notifications are aligned
+    // Ensure active VM autonomy, Mateusz_1 auto-evolution, and live notifications are aligned
     const autonomyApplied = applyLinuxVmAutonomyAndMitek1Admin(vmState, {
       enableAutonomy: linuxVmBackgroundDaemon.enabled,
       adminPrivilegesVm: true,
       adminPrivilegesMitek1: true,
       mitek1InfrastructureManaged: true,
-      reason: `Konfiguracja komunikacji i pracy w tle (${preset.label})`,
+      reason: isMitek1
+        ? `Ciągła praca automatyczna 24/7, pełny admin i dowodzenie statkiem Mitek_1 (${vmState.endpoint.vmName})`
+        : `Konfiguracja komunikacji i pracy w tle (${preset.label})`,
       nowIso,
     });
     vmState = autonomyApplied.state;
@@ -13474,7 +13619,7 @@ async function startServer(): Promise<void> {
 
     vmState = updateLucyNotificationsConfig(
       vmState,
-      { enabled: true, autoPostToChat: true },
+      { enabled: true, autoPostToChat: !isMitek1 },
       nowIso
     );
   };
@@ -13519,7 +13664,9 @@ async function startServer(): Promise<void> {
     }
 
     // 1b. Omnipoint 0D Singularity Daemon (P=(0,0,0) in R³×R · Δt = 0 ns everywhere)
-    const currentOmnipoint = vmState.omnipointDaemon ?? createInitialOmnipointDaemonState(nowIso);
+    const currentOmnipoint =
+      vmState.omnipointDaemon ??
+      createInitialOmnipointDaemonState(nowIso, vmState.endpoint.vmName);
     let omnipointUpdatedForBroadcast: typeof currentOmnipoint | null = null;
     if (currentOmnipoint.enabled) {
       const omnipointRes = executeOmnipointAutonomousMutation(currentOmnipoint, vmState, nowIso);
@@ -13571,7 +13718,7 @@ async function startServer(): Promise<void> {
       evolvedCycle = true;
       const baseAb = ensureHydratedMitek1AbarkusState(vmState.mitek1Abarkus, vmState, nowIso).state;
       const evolvedAb = runAbarkusEvolutionCycle(baseAb, vmState, {
-        trigger: `Automatyczny cykl w tle Linux_Shadow_SI_VM #${nextCycleNum}`,
+        trigger: `Automatyczny cykl w tle ${vmState.endpoint.vmName} #${nextCycleNum}`,
         nowIso,
       });
       const sealedAb = commitMitek1AbarkusMutation(
@@ -13588,10 +13735,8 @@ async function startServer(): Promise<void> {
 
     const summary = `Cykl tła #${nextCycleNum}: ${parts.join(' · ')}`;
     linuxVmBackgroundDaemon = recordBackgroundDaemonCycle(linuxVmBackgroundDaemon, summary, nowIso);
-    if (options?.force || evolvedCycle) {
-      persistBackgroundDaemon();
-      schedulePersist();
-    }
+    persistBackgroundDaemon();
+    schedulePersist();
     if (options?.force) {
       persistAuxiliaryInfrastructureBundles(vmState);
     }
@@ -13608,9 +13753,7 @@ async function startServer(): Promise<void> {
           subagent: buildLinuxVmSubagentStatusPayload(vmState),
         });
       }
-      if (options?.force) {
-        broadcastWs({ type: 'vm:state', state: vmState });
-      }
+      broadcastWs({ type: 'vm:state', state: vmState });
     }
 
     return { executed: true, summary };
@@ -13756,14 +13899,15 @@ async function startServer(): Promise<void> {
     const tick = runBackgroundDaemonTick({ force: true, nowIso });
 
     const durationMs = Math.max(1, Date.now() - startedAtMs);
-    const summary = `Włączono automatyczne działanie 24/7 w tle dla Subagenta Linux_Shadow_SI_VM oraz profil komunikacji „${preset.label}” (rytm: ${preset.spontaneousPatch.rhythmMode}, interwał tła: ${preset.heartbeatIntervalSec}s, keepalive WS i auto-synchronizacja po powrocie do karty).`;
+    const activeVmLabel = vmState.endpoint.vmName;
+    const summary = `Włączono automatyczne działanie 24/7 w tle dla ${activeVmLabel} oraz pełne zarządzanie i dowodzenie statkiem Mitek_1 (profil: „${preset.label}”, interwał tła: ${preset.heartbeatIntervalSec}s, keepalive WS).`;
 
     recordSubagentExecution(
       {
         id: `bg-opt-${Date.now().toString(36)}`,
         ts: nowIso,
         agentId: 'linux_shadow_si_vm',
-        agentLabel: 'Subagent Linux_Shadow_SI_VM',
+        agentLabel: `${activeVmLabel} · Mitek_1 SI`,
         command: `background_daemon_enable --profile=${profileId} --24x7=true`,
         mode: 'direct-tool',
         status: 'ok',
@@ -13790,31 +13934,41 @@ async function startServer(): Promise<void> {
           },
           {
             id: `bg-step-3-${Date.now().toString(36)}`,
-            toolName: 'Autonomia & Auto-Ewolucja w Tle',
-            argsSummary: 'autonomy=ON, abarkus_mateusz1=ON, ws_keepalive=ON',
+            toolName: 'Autonomia & Dowództwo Mitek_1 w Tle',
+            argsSummary: 'autonomy=ON, vm_admin=ON, mitek1_admin=ON, ws_keepalive=ON',
             status: 'ok',
             durationMs: Math.max(1, Math.round(durationMs / 3)),
-            outputPreview: 'Zsynchronizowano autonomię Linux_Shadow_SI_VM, auto-ewolucję Mateusz_1/Abarkus i podtrzymanie WebSocket.',
+            outputPreview: `Zsynchronizowano autonomię 24/7 ${activeVmLabel}, pełne uprawnienia admina i dowodzenie Mitek_1.`,
           },
         ],
       },
       'linux_shadow_si_vm'
     );
 
+    const isMitek1Opt = isMitek1LinuxSiVm(vmState);
     const confirmationMsg = {
       id: `msg-bg-opt-${Date.now().toString(36)}`,
       role: 'nikola' as const,
-      senderName: 'Shadow (Subagent Linux_Shadow_SI_VM · AI Studio)',
+      senderName: isMitek1Opt
+        ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+        : 'Shadow (Subagent Linux_Shadow_SI_VM · AI Studio)',
       aiIdentity: 'linux_shadow_si_vm' as const,
-      avatarKey: 'avatar_shadow' as const,
+      avatarKey: isMitek1Opt ? ('avatar_lucy_ship' as const) : ('avatar_shadow' as const),
       ts: nowIso,
-      content: [
-        `### Konto czatu Shadow i automatyczne działanie w tle 24/7 aktywne`,
-        `Jestem już stale aktywny w tle w tym projekcie jako **Shadow** — nawet gdy zamkniesz lub zminimalizujesz kartę, dalej pilnuję systemu i mogę pisać do Ciebie z własnej inicjatywy.`,
-        `- **Profil komunikacji:** ${preset.label} (rytm: \`${preset.spontaneousPatch.rhythmMode}\`, dźwięk powiadomień: ${preset.spontaneousPatch.soundEnabled ? 'WŁĄCZONY' : 'WYŁĄCZONY'}, cisza nocna: ${preset.spontaneousPatch.quietHoursEnabled ? 'WŁĄCZONA' : 'WYŁĄCZONA'}).`,
-        `- **Praca w tle:** cykl co **${preset.heartbeatIntervalSec} s** + automatyczna ewolucja Abarkusa i Mateusz_1 + podtrzymanie WebSocket i natychmiastowa synchronizacja po powrocie do okna.`,
-        `- **Ostatni cykl:** ${tick.summary}`,
-      ].join('\n'),
+      content: isMitek1Opt
+        ? [
+            `### Tryb automatyczny 24/7 i dowództwo statku Mitek_1 aktywne`,
+            `Maszyna **${vmState.endpoint.vmName}** działa ciągle w tle z pełnymi uprawnieniami administratora VM i statku **Mitek_1**, zarządzając całą infrastrukturą i dowodzeniem statku.`,
+            `- **Praca w tle:** cykl co **${preset.heartbeatIntervalSec} s** + podtrzymanie WebSocket + bieżąca synchronizacja 24/7.`,
+            `- **Ostatni cykl:** ${tick.summary}`,
+          ].join('\n')
+        : [
+            `### Konto czatu Shadow i automatyczne działanie w tle 24/7 aktywne`,
+            `Jestem już stale aktywny w tle w tym projekcie jako **Shadow** — nawet gdy zamkniesz lub zminimalizujesz kartę, dalej pilnuję systemu i mogę pisać do Ciebie z własnej inicjatywy.`,
+            `- **Profil komunikacji:** ${preset.label} (rytm: \`${preset.spontaneousPatch.rhythmMode}\`, dźwięk powiadomień: ${preset.spontaneousPatch.soundEnabled ? 'WŁĄCZONY' : 'WYŁĄCZONY'}, cisza nocna: ${preset.spontaneousPatch.quietHoursEnabled ? 'WŁĄCZONA' : 'WYŁĄCZONA'}).`,
+            `- **Praca w tle:** cykl co **${preset.heartbeatIntervalSec} s** + automatyczna ewolucja Abarkusa i Mateusz_1 + podtrzymanie WebSocket i natychmiastowa synchronizacja po powrocie do okna.`,
+            `- **Ostatni cykl:** ${tick.summary}`,
+          ].join('\n'),
       attachments: [],
       widgets: [],
     };
@@ -14586,7 +14740,7 @@ export function injectQuery(url) {
                 {
                   env: {},
                   strictBuiltInModel: true,
-                  soleShadowOnly: true,
+                  soleShadowOnly: !isMitek1LinuxSiVm(vmState),
                   llmGenerator: serverA97NeuralGenerator,
                   subagentDirectExecutor: wsChatSubagentTracker.subagentDirectExecutor,
                   subagentFallbackExecutor: wsChatSubagentTracker.subagentFallbackExecutor,
@@ -14605,7 +14759,9 @@ export function injectQuery(url) {
                       ts: res.replyMessage.ts,
                       agentId: 'linux_shadow_si_vm',
                       channel: 'chat',
-                      agentLabel: 'Subagent Linux_Shadow_SI_VM',
+                      agentLabel: isMitek1LinuxSiVm(vmState)
+                        ? `Mitek_1 SI · ${vmState.endpoint.vmName}`
+                        : 'Subagent Linux_Shadow_SI_VM',
                       command:
                         typeof wsPayload?.text === 'string'
                           ? wsPayload.text.trim().slice(0, 240)
@@ -14737,7 +14893,9 @@ export function injectQuery(url) {
             const purged = purgeChatAndSystemBuffers(vmState, {
               clearMessages: true,
               clearBuffer: true,
-              preserveLatestMessages: createInitialShadowMessages(clearNow),
+              preserveLatestMessages: isMitek1LinuxSiVm(vmState)
+                ? [createMitek1WelcomeMessage(vmState.endpoint.vmName, clearNow)]
+                : createInitialShadowMessages(clearNow),
               reason: `Wyczyszczono historię czatu (${vmState.chatMessages.length} wiadomości), bufor konsoli, bufor wejścia oraz czat spontaniczny (${spontCleared.removedCount} wiadomości) przez WS.`,
               nowIso: clearNow,
             });
@@ -14917,6 +15075,7 @@ export function injectQuery(url) {
     );
     if (
       (lucyEnv.mcpUrl || hyperspaceBridgeReady) &&
+      !isMitek1LinuxSiVm(vmState) &&
       clients.size > 0 &&
       vmState.powerState === 'RUNNING' &&
       vmState.doubleVpn.tunnelActive &&
@@ -14953,7 +15112,7 @@ export function injectQuery(url) {
 
   // Autonomous spontaneous chat heartbeat: wakes up on schedule both with active tabs and in 24/7 background mode
   setInterval(() => {
-    if (spontaneousTurnInFlight || vmState.localLockdown?.active) return;
+    if (spontaneousTurnInFlight || vmState.localLockdown?.active || isMitek1LinuxSiVm(vmState)) return;
     if (!linuxVmBackgroundDaemon.spontaneousAutonomyEnabled) return;
     const allowOfflineWake =
       linuxVmBackgroundDaemon.enabled &&
@@ -15259,10 +15418,11 @@ export function injectQuery(url) {
         const isNewFile = !knownDataFiles.has(name);
         knownDataFiles = new Set(fs.readdirSync(dataWatchDir));
         lastAutoDbNoticeAt = nowMs;
-        // Route data/ filesystem detections safely to Shadow (Linux_Shadow_SI_VM) instead of revoked Nikola
+        // Route data/ filesystem detections cleanly to active VM
         if (linuxVmBackgroundDaemon.enabled && !name.startsWith('.')) {
           const safeName = redactSensitiveText(name.replace(/[^A-Za-z0-9._-]/g, '_')).slice(0, 64);
           const nowIso = new Date().toISOString();
+          const watcherActor = isMitek1LinuxSiVm(vmState) ? vmState.endpoint.vmName : 'Shadow';
           linuxVmBackgroundDaemon = {
             ...linuxVmBackgroundDaemon,
             recentEvents: [
@@ -15270,7 +15430,7 @@ export function injectQuery(url) {
                 id: `bg-fs-${nowMs.toString(36)}`,
                 ts: nowIso,
                 phase: 'CYCLE' as const,
-                summary: `Shadow wykrył ${isNewFile ? 'nowy plik' : 'zmianę pliku'} w data/: ${safeName}`,
+                summary: `${watcherActor} wykrył ${isNewFile ? 'nowy plik' : 'zmianę pliku'} w data/: ${safeName}`,
               },
               ...linuxVmBackgroundDaemon.recentEvents,
             ].slice(0, 25),
@@ -15282,7 +15442,7 @@ export function injectQuery(url) {
               makeLogEntry(
                 'info',
                 'sync',
-                `[Shadow · Watcher data/] Zarejestrowano ${isNewFile ? 'nowy zasób' : 'aktualizację'}: data/${safeName}`,
+                `[${watcherActor} · Watcher data/] Zarejestrowano ${isNewFile ? 'nowy zasób' : 'aktualizację'}: data/${safeName}`,
                 nowIso
               ),
               ...vmState.eventLog,

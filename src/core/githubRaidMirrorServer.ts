@@ -301,18 +301,20 @@ export function collectTrackedWorkspaceFiles(workspaceRoot: string): {
   systemChecksumSha256: string;
   canonicalStateSha256: string;
 } {
-  const baseDir = path.resolve(workspaceRoot);
+  const baseDir = fs.realpathSync(path.resolve(workspaceRoot));
   const collected: TrackedWorkspaceFile[] = [];
 
   const tryAddFile = (relPosix: string) => {
     const cleanRel = relPosix.replace(/\\/g, '/').replace(/^\/+/, '');
     if (isForbiddenSyncPath(cleanRel)) return;
     if (cleanRel.startsWith(`${DEFAULT_MIRROR_DIRECTORY}/`)) return;
-    if (/\.remote-conflict-[a-f0-9]+/i.test(cleanRel)) return;
+    if (/\.remote-conflict-/i.test(cleanRel)) return;
     const full = path.join(baseDir, cleanRel);
     try {
-      if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return;
-      const stat = fs.statSync(full);
+      const stat = fs.lstatSync(full);
+      if (!stat.isFile() || stat.isSymbolicLink()) return;
+      const relativeReal = path.relative(baseDir, fs.realpathSync(full));
+      if (relativeReal === '..' || relativeReal.startsWith(`..${path.sep}`) || path.isAbsolute(relativeReal)) return;
       if (stat.size > 1200 * 1024) return;
       const content = fs.readFileSync(full, 'utf8');
       const sha256 = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
@@ -343,6 +345,9 @@ export function collectTrackedWorkspaceFiles(workspaceRoot: string): {
     if (!fs.existsSync(fullDir)) return;
     let entries: fs.Dirent[];
     try {
+      if (fs.lstatSync(fullDir).isSymbolicLink()) return;
+      const relativeReal = path.relative(baseDir, fs.realpathSync(fullDir));
+      if (relativeReal === '..' || relativeReal.startsWith(`..${path.sep}`) || path.isAbsolute(relativeReal)) return;
       entries = fs.readdirSync(fullDir, { withFileTypes: true });
     } catch {
       return;
@@ -396,8 +401,9 @@ export function writeVmNexusNodesMapOnDisk(
   try {
     const manifestDir = path.resolve(workspaceRoot, 'linux_shadow_si_vm');
     fs.mkdirSync(manifestDir, { recursive: true });
+    const primaryNodeLabel = vmNodes[0]?.id || 'Mitek1_Linux_SI_VM';
     const lines = [
-      '# VM_Nexus_Core + Macierz Lustrzana RAID-1 (/dev/md0 [UU] 100% · Linux_Shadow_SI_VM <-> Mitek_1)',
+      `# VM_Nexus_Core + Macierz Lustrzana RAID-1 (/dev/md0 [UU] 100% · ${primaryNodeLabel} <-> Mitek_1)`,
       `# Zsynchronizowano: ${nowIso} | Kernel: ${kernelRelease} | Silnik 3D: Unreal Engine 5.6 Enterprise Apex`,
       `# System Root SHA-256 Parity: ${systemChecksumSha256}`,
       ...vmNodes.map(
@@ -429,8 +435,13 @@ export function syncRaid1MirrorToMitek1OnDisk(
       snapshot.systemChecksumSha256
     );
 
+  const isMitek1Primary =
+    state.endpoint?.stationName === 'Mitek_1' &&
+    (state.endpoint?.vmName ?? '').startsWith('Mitek1_');
+  const primaryVmId = isMitek1Primary ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
+
   const totalBlocks = Math.max(40960, Math.round(state.resources.hostTotalStorageGb * 1024));
-  const mdstatLine = `md0 : active raid1 nvme1n1p1[1](Mitek_1:VM_Mitek_1_Mirror_RAID1) nvme0n1p1[0](Mitek_1:Linux_Shadow_SI_VM) ${totalBlocks} blocks super 1.2 [2/2] [UU] bitmap: 0/1 pages [0KB]`;
+  const mdstatLine = `md0 : active raid1 nvme1n1p1[1](Mitek_1:VM_Mitek_1_Mirror_RAID1) nvme0n1p1[0](Mitek_1:${primaryVmId}) ${totalBlocks} blocks super 1.2 [2/2] [UU] bitmap: 0/1 pages [0KB]`;
 
   const canonicalNodes = createInitialVmNexusNodes(
     nowIso,
@@ -439,10 +450,30 @@ export function syncRaid1MirrorToMitek1OnDisk(
     state.resources.hostTotalStorageGb
   );
   const existingNodes = Array.isArray(currentRaid.vmNodes) ? currentRaid.vmNodes : [];
-  const hasLinuxShadowVm = existingNodes.some((n) => n.id === 'Linux_Shadow_SI_VM');
-  const mergedBaseNodes: VmNexusNodeSpec[] = hasLinuxShadowVm
-    ? existingNodes
-    : [canonicalNodes[0], ...existingNodes];
+  let mergedBaseNodes: VmNexusNodeSpec[];
+  if (isMitek1Primary) {
+    const cleanExisting = existingNodes.filter(
+      (n) =>
+        n.id !== 'Linux_Shadow_SI_VM' &&
+        n.id !== 'VM_Shadow_01' &&
+        n.id !== 'VM_Shadow_02'
+    );
+    const hasPrimaryNode = cleanExisting.some((n) => n.id === primaryVmId);
+    const primaryNodeSpec: VmNexusNodeSpec = {
+      ...canonicalNodes[0],
+      id: primaryVmId,
+      name: primaryVmId,
+      role: `Główna VM Linux + SI · Pełny Admin & Ciągły Dowódca Mitek_1 (A97-Omega-Relational-Resonance-V8)`,
+      mcpEndpoint: `ssh+mcp://mitek_1/builtin_si/${primaryVmId.toLowerCase()}`,
+      mirroredSystemPath: 'mitek1_linux_si_vm/vm-manifest.json',
+    };
+    mergedBaseNodes = hasPrimaryNode ? cleanExisting : [primaryNodeSpec, ...cleanExisting];
+  } else {
+    const hasLinuxShadowVm = existingNodes.some((n) => n.id === 'Linux_Shadow_SI_VM');
+    mergedBaseNodes = hasLinuxShadowVm
+      ? existingNodes
+      : [canonicalNodes[0], ...existingNodes];
+  }
 
   const updatedVmNodes: VmNexusNodeSpec[] = mergedBaseNodes.map((node) => {
     const isLegacyShadow01 =
@@ -586,9 +617,9 @@ export function syncRaid1MirrorToMitek1OnDisk(
     lastVerifiedAt: nowIso,
     primaryLeg: {
       ...currentRaid.primaryLeg,
-      vmId: 'Linux_Shadow_SI_VM',
-      label: 'Leg 0 · Primary Host (Linux_Shadow_SI_VM @ Statek kosmiczny Mitek_1)',
-      hostLocation: 'Statek kosmiczny Mitek_1 (MITEK-1 · główny host Linux_Shadow_SI_VM)',
+      vmId: primaryVmId,
+      label: `Leg 0 · Primary Host (${primaryVmId} @ Statek kosmiczny Mitek_1)`,
+      hostLocation: `Statek kosmiczny Mitek_1 (MITEK-1 · główny host ${primaryVmId})`,
       state: 'IN_SYNC',
       syncedBlocks: totalBlocks,
       totalBlocks,
@@ -892,7 +923,7 @@ async function pullRemoteTreeWithConflictMerge(params: {
       PURGED_LEGACY_SYNC_PATHS.has(safe.relativePath) ||
       isForbiddenSyncPath(safe.relativePath) ||
       safe.relativePath.startsWith(`${DEFAULT_MIRROR_DIRECTORY}/`) ||
-      /\.remote-conflict-[a-f0-9]+/i.test(safe.relativePath)
+      /\.remote-conflict-/i.test(safe.relativePath)
     ) {
       continue;
     }

@@ -1,8 +1,7 @@
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { createInitialAegisSecurityAuditState } from '../core/aegisSecurityAudit';
 import type { AddLocalKnowledgeInput } from '../core/localKnowledgeVault';
-import { createInitialLucyNotificationChatMessages } from '../core/lucyInfraNotifications';
-import { createInitialShadowMessages } from '../core/nikolaChat';
+import { createMitek1WelcomeMessage } from '../core/mitek1VmProvisioner';
 import {
   createInitialSpontaneousChatState,
   type SpontaneousConfigPatch,
@@ -547,8 +546,7 @@ export function useLiveTransmission(
         : {}),
       securityAudit: createInitialAegisSecurityAuditState(initial.lastSyncedAt),
       chatMessages: [
-        ...createInitialShadowMessages(initial.lastSyncedAt),
-        ...createInitialLucyNotificationChatMessages(initial.lucyNotifications),
+        createMitek1WelcomeMessage('Mitek1_Linux_SI_VM', initial.lastSyncedAt),
       ],
     };
   });
@@ -1728,7 +1726,7 @@ export function useLiveTransmission(
         setState((prev) =>
           mergeClientVmStatePreservingChat(prev, data.state, { allowClear: true })
         );
-        flashNotice('Wyczyszczono historię czatu z Shadow (Linux_Shadow_SI_VM)');
+        flashNotice('Wyczyszczono historię czatu z Mitek_1 SI');
       }
     } catch {
       setErrorMessage('Nie udało się wyczyścić historii czatu.');

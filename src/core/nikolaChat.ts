@@ -62,6 +62,7 @@ import {
 } from './vmEngine';
 import { shouldEnableSubagentTools } from './subagentToolGating';
 import { hasExplicitClearChatOrBufferIntent } from './serverChatMerge';
+import { isMitek1LinuxSiVm } from './mitek1VmProvisioner';
 import {
   createInitialMitekAsaEvolutionState,
   runFullDatabaseAiUpgrade,
@@ -3544,22 +3545,25 @@ export async function processNikolaChatMessage(
     }
   }
 
+  const isMitek1Vm = isMitek1LinuxSiVm(workingState);
   const userMessage: NikolaChatMessage = {
     id: nextChatId('msg-u'),
     role: 'user',
     senderName: payload.runAsRoot
       ? `${operatorName} (root)`
-      : options.soleShadowOnly
-        ? `${operatorName} ⇄ Shadow`
-        : targetAi === 'linux_shadow_si_vm'
-          ? `${operatorName} → Linux_Shadow_SI_VM`
-          : targetAi === 'aegis2'
-            ? `${operatorName} → AEGIS-2`
-            : targetAi === 'dual'
-              ? nikolaPurged
-                ? `${operatorName} → Linux_Shadow_SI_VM + AEGIS-2`
-                : `${operatorName} → Dual AI`
-              : operatorName,
+      : isMitek1Vm
+        ? operatorName
+        : options.soleShadowOnly
+          ? `${operatorName} ⇄ Shadow`
+          : targetAi === 'linux_shadow_si_vm'
+            ? `${operatorName} → Linux_Shadow_SI_VM`
+            : targetAi === 'aegis2'
+              ? `${operatorName} → AEGIS-2`
+              : targetAi === 'dual'
+                ? nikolaPurged
+                  ? `${operatorName} → Linux_Shadow_SI_VM + AEGIS-2`
+                  : `${operatorName} → Dual AI`
+                : operatorName,
     avatarKey: 'avatar_operator',
     ts: nowIso,
     content: rawText,
@@ -3611,13 +3615,19 @@ export async function processNikolaChatMessage(
         if (directRes.needsGithubSync) needsGithubSync = true;
         if (directRes.clearSummary) clearSummary = directRes.clearSummary;
         const firstTool = directRes.toolCalls[0];
-        directVmReplyText = [
-          `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Przetworzono polecenie w AI Studio (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
-          '',
-          directRes.text,
-          '',
-          `> **Subagent:** \`linux-vm-rhythm-subagent\` · **Algorytm:** \`SPHERICAL_STEP0_ABARKUS_V1 · O(0)\` · **Architektura:** \`OMNIPOINT_0D (Jeden Plik)\` · **Czas:** \`${directRes.latencyMs} ms\``,
-        ].join('\n');
+        directVmReplyText = isMitek1Vm
+          ? [
+              `### ${workingState.endpoint.vmName} · Mitek_1 SI (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
+              '',
+              directRes.text,
+            ].join('\n')
+          : [
+              `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Przetworzono polecenie w AI Studio (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
+              '',
+              directRes.text,
+              '',
+              `> **Subagent:** \`linux-vm-rhythm-subagent\` · **Algorytm:** \`SPHERICAL_STEP0_ABARKUS_V1 · O(0)\` · **Architektura:** \`OMNIPOINT_0D (Jeden Plik)\` · **Czas:** \`${directRes.latencyMs} ms\``,
+            ].join('\n');
         directVmLatencyMs = directRes.latencyMs;
         directVmModelUsed = directRes.modelUsed || 'linux-vm-direct-tool-engine';
         vmSubagentMeta = {
@@ -3759,13 +3769,19 @@ export async function processNikolaChatMessage(
         if (fbRes.clearSummary) clearSummary = fbRes.clearSummary;
         const fbToolCalls = Array.isArray(fbRes.toolCalls) ? fbRes.toolCalls : [];
         const firstTool = fbToolCalls[0];
-        vmReplyText = [
-          `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Przetworzono polecenie w AI Studio (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
-          '',
-          fbRes.text,
-          '',
-          `> **Subagent:** \`linux-vm-rhythm-subagent\` · **Algorytm:** \`SPHERICAL_STEP0_ABARKUS_V1 · O(0)\` · **Architektura:** \`OMNIPOINT_0D (Jeden Plik)\` · **Czas:** \`${fbRes.latencyMs ?? 0} ms\``,
-        ].join('\n');
+        vmReplyText = isMitek1Vm
+          ? [
+              `### ${workingState.endpoint.vmName} · Mitek_1 SI (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
+              '',
+              fbRes.text,
+            ].join('\n')
+          : [
+              `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Przetworzono polecenie w AI Studio (\`${firstTool?.toolName ?? 'project_tool'}\`)`,
+              '',
+              fbRes.text,
+              '',
+              `> **Subagent:** \`linux-vm-rhythm-subagent\` · **Algorytm:** \`SPHERICAL_STEP0_ABARKUS_V1 · O(0)\` · **Architektura:** \`OMNIPOINT_0D (Jeden Plik)\` · **Czas:** \`${fbRes.latencyMs ?? 0} ms\``,
+            ].join('\n');
         vmLatencyMs = fbRes.latencyMs ?? 0;
         vmModelUsed = strictBuiltIn ? BUILT_IN_CHAT_MODEL : fbRes.modelUsed || BUILT_IN_CHAT_MODEL;
         vmSubagentMeta = {
@@ -3799,7 +3815,9 @@ export async function processNikolaChatMessage(
         needsSpontaneousClear = true;
       }
       vmReplyText = [
-        `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Wyczyszczono system i bufory`,
+        isMitek1Vm
+          ? `### ${workingState.endpoint.vmName} · Wyczyszczono czat i bufory`
+          : `### 🐧 Subagent \`Linux_Shadow_SI_VM\` · Wyczyszczono system i bufory`,
         '',
         `- **Usunięte wiadomości czatu głównego:** \`${purgedFallback.clearSummary.removedChatMessages}\``,
         `- **Wyczyszczony bufor konsoli:** \`${purgedFallback.clearSummary.removedConsoleLines}\` linii → \`0\``,
@@ -3832,7 +3850,9 @@ export async function processNikolaChatMessage(
           {
             id: nextChatId('w-linuxvm-term'),
             kind: 'terminal',
-            title: `Linux_Shadow_SI_VM · ${rootExec.exitCode === 0 ? 'Wykonano' : 'Odrzucono / Błąd'} w jądrze (${rootExec.mcpTool})`,
+            title: isMitek1Vm
+              ? `${workingState.endpoint.vmName} · ${rootExec.exitCode === 0 ? 'Wykonano' : 'Błąd'} w jądrze (${rootExec.mcpTool})`
+              : `Linux_Shadow_SI_VM · ${rootExec.exitCode === 0 ? 'Wykonano' : 'Odrzucono / Błąd'} w jądrze (${rootExec.mcpTool})`,
             prompt: `root@${workingState.endpoint.vmName}:${workingState.kernelRoot?.cwd ?? '/app/applet'}#`,
             command: rootExec.command,
             executedAs: 'root',
@@ -3863,8 +3883,10 @@ export async function processNikolaChatMessage(
       id: nextChatId('msg-linux-vm'),
       role: 'nikola',
       aiIdentity: 'linux_shadow_si_vm',
-      senderName: 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
-      avatarKey: 'avatar_shadow',
+      senderName: isMitek1Vm
+        ? `Mitek_1 SI · ${workingState.endpoint.vmName}`
+        : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+      avatarKey: isMitek1Vm ? 'avatar_lucy_ship' : 'avatar_shadow',
       ts: nowIso,
       content: finalVmReplyText,
       attachments: [],
@@ -3873,18 +3895,25 @@ export async function processNikolaChatMessage(
         ? {
             ...vmSynth.rhythmMeta,
             phase: 'IN_RHYTHM_DO',
-            whatToDo:
-              'Krok 0 O(0) · Rytm polecenia wykryty -> Subagent Linux_Shadow_SI_VM wykonał narzędzie projektu AI Studio bezpośrednio na żywym workspace.',
+            whatToDo: isMitek1Vm
+              ? `Mitek_1 SI · ${workingState.endpoint.vmName} wykonała polecenie projektu AI Studio.`
+              : 'Krok 0 O(0) · Rytm polecenia wykryty -> Subagent Linux_Shadow_SI_VM wykonał narzędzie projektu AI Studio bezpośrednio na żywym workspace.',
           }
         : vmSynth.rhythmMeta,
       subagentMeta: vmSubagentMeta,
       vllmMeta: {
         nodeId: vmUsedFallback ? 'lucy_01' : 'orbital_station',
-        nodeLabel: `Linux_Shadow_SI_VM · SPHERICAL_STEP0_ABARKUS_V1 O(0) (${vmSynth.rhythmMeta.rhythmCoherencePct}% sync)`,
+        nodeLabel: isMitek1Vm
+          ? `Mitek_1 · ${workingState.endpoint.vmName} (${BUILT_IN_CHAT_MODEL})`
+          : `Linux_Shadow_SI_VM · SPHERICAL_STEP0_ABARKUS_V1 O(0) (${vmSynth.rhythmMeta.rhythmCoherencePct}% sync)`,
         model: vmModelUsed,
-        mcpTool: directVmMatched
-          ? 'subagent.linux_vm.direct_command'
-          : 'linux_shadow_si_vm.spherical_step0.chat',
+        mcpTool: isMitek1Vm
+          ? directVmMatched
+            ? 'mitek1.vm.direct_command'
+            : 'mitek1.builtin_si.chat'
+          : directVmMatched
+            ? 'subagent.linux_vm.direct_command'
+            : 'linux_shadow_si_vm.spherical_step0.chat',
         latencyMs: vmLatencyMs,
         usedFallback: vmUsedFallback,
         executionMode: 'hybrid-bridge',
@@ -3892,7 +3921,7 @@ export async function processNikolaChatMessage(
     };
 
     const repliesToAppend: NikolaChatMessage[] = [linuxVmReply];
-    if (targetAi === 'dual') {
+    if (targetAi === 'dual' && !isMitek1Vm) {
       const aegisSynth = synthesizeAegis2ChatReply(workingState, effectiveText, nowIso);
       let aegisDualText = aegisSynth.text;
       let aegisDualLatencyMs = aegisSynth.latencyMs;
@@ -5262,6 +5291,7 @@ export async function reprocessPendingRootMessages(
           executionReport: execInfo.report,
         };
 
+        const isMitek1Batch = isMitek1LinuxSiVm(working);
         if (execInfo.report.status === 'REJECTED') {
           repairedChatMessages[idx + 1] = {
             ...nextMsg,
@@ -5269,9 +5299,15 @@ export async function reprocessPendingRootMessages(
             senderName:
               nextMsg.aiIdentity === 'aegis2'
                 ? nextMsg.senderName
-                : 'Shadow (Linux_Shadow_SI_VM · Raport /root)',
+                : isMitek1Batch
+                  ? `Mitek_1 SI · ${working.endpoint.vmName} (Raport /root)`
+                  : 'Shadow (Linux_Shadow_SI_VM · Raport /root)',
             avatarKey:
-              nextMsg.aiIdentity === 'aegis2' ? nextMsg.avatarKey : 'avatar_shadow',
+              nextMsg.aiIdentity === 'aegis2'
+                ? nextMsg.avatarKey
+                : isMitek1Batch
+                  ? 'avatar_lucy_ship'
+                  : 'avatar_shadow',
             content: formatExecutionReportMarkdown(execInfo.report),
             widgets: [updatedTermWidget],
           };
@@ -5295,9 +5331,15 @@ export async function reprocessPendingRootMessages(
             senderName:
               nextMsg.aiIdentity === 'aegis2'
                 ? nextMsg.senderName
-                : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+                : isMitek1Batch
+                  ? `Mitek_1 SI · ${working.endpoint.vmName}`
+                  : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
             avatarKey:
-              nextMsg.aiIdentity === 'aegis2' ? nextMsg.avatarKey : 'avatar_shadow',
+              nextMsg.aiIdentity === 'aegis2'
+                ? nextMsg.avatarKey
+                : isMitek1Batch
+                  ? 'avatar_lucy_ship'
+                  : 'avatar_shadow',
             content: `${vmSynth.text}\n\n${formatExecutionReportMarkdown(execInfo.report)}`,
             rhythmMeta: vmSynth.rhythmMeta,
             widgets: [updatedTermWidget, ...nonTermWidgets],
@@ -5335,14 +5377,21 @@ export async function reprocessPendingRootMessages(
               }
             : null
         );
+        const isMitek1Msg = isMitek1LinuxSiVm(working);
         repairedChatMessages[idx] = {
           ...msg,
           senderName:
             msg.aiIdentity === 'aegis2'
               ? msg.senderName
-              : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
+              : isMitek1Msg
+                ? `Mitek_1 SI · ${working.endpoint.vmName}`
+                : 'Shadow (Linux_Shadow_SI_VM · Rytm Sferyczny O(0))',
           avatarKey:
-            msg.aiIdentity === 'aegis2' ? msg.avatarKey : 'avatar_shadow',
+            msg.aiIdentity === 'aegis2'
+              ? msg.avatarKey
+              : isMitek1Msg
+                ? 'avatar_lucy_ship'
+                : 'avatar_shadow',
           content: cleanSynth.text,
           rhythmMeta: cleanSynth.rhythmMeta,
           widgets: cleanSynth.widgets.length > 0 ? cleanSynth.widgets : msg.widgets,
@@ -5417,12 +5466,15 @@ export async function reprocessPendingRootMessages(
       ? reports.map((r, i) => `### ${i + 1}. Polecenie \`${r.command}\`\n${formatExecutionReportMarkdown(r)}`).join('\n\n')
       : 'Brak zaległych poleceń `/root` w kolejce — każde nowe polecenie od teraz automatycznie generuje szczegółowy raport (czy się przetworzyło, w której warstwie i jak).';
 
+  const isMitek1Summary = isMitek1LinuxSiVm(working);
   const summaryMessage: NikolaChatMessage = {
     id: nextChatId('msg-aegis-root-batch'),
     role: 'nikola',
     aiIdentity: 'linux_shadow_si_vm',
-    senderName: 'Shadow (Linux_Shadow_SI_VM · Zbiorczy Raport Poleceń /root)',
-    avatarKey: 'avatar_shadow',
+    senderName: isMitek1Summary
+      ? `Mitek_1 SI · ${working.endpoint.vmName} (Raport /root)`
+      : 'Shadow (Linux_Shadow_SI_VM · Zbiorczy Raport Poleceń /root)',
+    avatarKey: isMitek1Summary ? 'avatar_lucy_ship' : 'avatar_shadow',
     ts: nowIso,
     content: [
       `**Zbiorczy Raport Przetwarzania Poleceń \`/root\`** (łącznie: **${toRun.length}** · wykonano: **${executedCount}** · odrzucono: **${rejectedCount}** · błędów: **${failedCount}**)${hasInternetUpdateInBatch ? ' — w tym **pełną aktualizację całego systemu na podstawie internetu i satelitarnego łącza `Mitek_1`**' : ''}:`,
@@ -5433,7 +5485,9 @@ export async function reprocessPendingRootMessages(
     widgets: [terminalWidget, ...collectedWidgets],
     vllmMeta: {
       nodeId: 'orbital_station',
-      nodeLabel: 'Linux_Shadow_SI_VM · SHADOW-KERNEL-OMEGA Batch Processor',
+      nodeLabel: isMitek1Summary
+        ? `Mitek_1 · ${working.endpoint.vmName} Batch Processor`
+        : 'Linux_Shadow_SI_VM · SHADOW-KERNEL-OMEGA Batch Processor',
       model: working.vllmHybrid.primary.vllmModel,
       mcpTool: 'kernel.root.batch_recovery',
       latencyMs: 15,

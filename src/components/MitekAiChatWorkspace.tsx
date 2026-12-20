@@ -183,7 +183,7 @@ export const MitekAiChatWorkspace: React.FC<MitekAiChatWorkspaceProps> = ({
                   <header className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-zinc-100">
-                        {isUser ? msg.senderName || 'Mateusz Mitek' : msg.senderName || 'Shadow AI'}
+                        {isUser ? msg.senderName || 'Mateusz Mitek' : msg.senderName || 'Mitek_1 SI'}
                       </span>
                       {!isUser && msg.vllmMeta?.model && (
                         <>

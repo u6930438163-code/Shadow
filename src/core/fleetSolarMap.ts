@@ -484,17 +484,22 @@ export function syncMitek1ManifestToState(
   const isRevokedOrPurged =
     state.securityAudit?.nikolaPrivileges.status === 'REVOKED_BY_AEGIS2' ||
     state.securityAudit?.nikolaPrivileges.status === 'PURGED_FROM_SYSTEM';
+  const isMitek1Primary =
+    state.endpoint?.stationName === 'Mitek_1' &&
+    (state.endpoint?.vmName ?? '').startsWith('Mitek1_');
+  const activeMitek1VmName = isMitek1Primary ? state.endpoint.vmName : 'Linux_Shadow_SI_VM';
   const linuxVmManagesMitek1 =
     state.linuxVmAutonomy?.mitek1InfrastructureManaged !== false &&
     state.linuxVmAutonomy?.adminPrivilegesMitek1 !== false;
   const rawManifestCommand = (
     manifest.command ||
     (linuxVmManagesMitek1
-      ? 'Linux_Shadow_SI_VM (Autonomiczny Administrator · Mitek_1) · AEGIS-2 (Audytowany Nadzór)'
+      ? `${activeMitek1VmName} (Pełny Admin & Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
       : 'AEGIS-2 (Audytowany Nadzór Infrastruktury)')
   ).trim();
-  const commander =
-    isRevokedOrPurged || rawManifestCommand.toLowerCase().includes('nikola')
+  const commander = isMitek1Primary
+    ? `${activeMitek1VmName} (Pełny Admin & Ciągłe Dowództwo Statku Mitek_1 · 24/7)`
+    : isRevokedOrPurged || rawManifestCommand.toLowerCase().includes('nikola')
       ? linuxVmManagesMitek1
         ? 'Linux_Shadow_SI_VM (Autonomiczny Administrator · Mitek_1)'
         : 'AEGIS-2 (Audytowany Nadzór Infrastruktury)'
@@ -741,6 +746,11 @@ export function syncMateusz1FlagshipIntoFleet(
 
   const vis = mateuszDb?.visibilityProtocol;
   const isPublicVisible = Boolean(vis && !vis.cloakingActive && vis.visibleToAllObservers);
+  const activeVmLabel =
+    state.endpoint?.stationName === 'Mitek_1' &&
+    (state.endpoint?.vmName ?? '').startsWith('Mitek1_')
+      ? state.endpoint.vmName
+      : 'Linux_Shadow_SI_VM';
 
   const mateuszAsset: FleetAsset = {
     id: 'ship-mateusz-1',
@@ -751,7 +761,7 @@ export function syncMateusz1FlagshipIntoFleet(
     kind: 'ship',
     role: isPublicVisible
       ? `Flagowy statek badawczy · MASKOWANIE WYŁĄCZONE (0%) · TRANSPONDER PUBLICZNY AKTYWNY (${vis?.transponderId ?? 'MATEUSZ-1-OPEN-BEACON'} · WIDOCZNY DLA WSZYSTKICH) · Baza Danych (${recordsCount} rekordów) · S_H (${coherencePct.toFixed(1)}%) · Gen #${evoGen}`
-      : `Flagowy statek badawczy · Baza Danych (${recordsCount} rekordów · 64 załączniki) · Leczenie Omega Zdrowie S_H (${coherencePct.toFixed(1)}%) · Ewolucja AI Gen #${evoGen} (${fitnessPct.toFixed(1)}%) · Sprzężony z Linux_Shadow_SI_VM`,
+      : `Flagowy statek badawczy · Baza Danych (${recordsCount} rekordów · 64 załączniki) · Leczenie Omega Zdrowie S_H (${coherencePct.toFixed(1)}%) · Ewolucja AI Gen #${evoGen} (${fitnessPct.toFixed(1)}%) · Sprzężony z ${activeVmLabel}`,
     status: 'NOMINAL',
     orbitBodyId: 'earth',
     orbitAu: 1.02,
@@ -785,7 +795,7 @@ export function syncMateusz1FlagshipIntoFleet(
       gravityAnomalyG: 0.0001,
       summary: isPublicVisible
         ? `Statek Mateusz_1: WSZYSTKIE TECHNOLOGIE MASKOWANIA WYŁĄCZONE (0%). Transponder publiczny ${vis?.transponderId ?? 'MATEUSZ-1-OPEN-BEACON'} nadaje na pełnej mocy (${vis?.broadcastFrequencyLabel ?? 'ALL-BANDS'}) — statek jest w 100% widoczny dla wszystkich obserwatorów. Baza: ${recordsCount} rekordów, S_H ${coherencePct.toFixed(1)}%, Gen #${evoGen}.`
-        : `Statek Mateusz_1 aktywny i zsynchronizowany z Linux_Shadow_SI_VM: baza danych (${recordsCount} rekordów z 64 załączników), procedura leczenia S_H (koherencja ${coherencePct.toFixed(1)}%) oraz autoteliczny silnik ewolucji z danych wejściowych (Gen #${evoGen}, Fitness ${fitnessPct.toFixed(1)}%).`,
+        : `Statek Mateusz_1 aktywny i zsynchronizowany z ${activeVmLabel}: baza danych (${recordsCount} rekordów z 64 załączników), procedura leczenia S_H (koherencja ${coherencePct.toFixed(1)}%) oraz autoteliczny silnik ewolucji z danych wejściowych (Gen #${evoGen}, Fitness ${fitnessPct.toFixed(1)}%).`,
       spectrum: isPublicVisible
         ? [
             { band: 'Beacon-ALL', strengthDb: 100 },

@@ -133,6 +133,8 @@ function MitekWorkspace() {
     triggerOmnipointPulse,
     toggleOmnipointDaemon,
     updateOmnipointConfig,
+    linuxVmAutonomyBusy,
+    triggerLinuxVmAutonomyAction,
     provisioningVm,
     provisionMitek1Vm,
   } = useLiveTransmission({ highFreqTelemetry: activeTab !== 'chat' });
@@ -203,7 +205,7 @@ function MitekWorkspace() {
             onClick={() =>
               void provisionMitek1Vm({
                 vmName: 'Mitek1_Linux_SI_VM',
-                resetChat: false,
+                resetChat: true,
               })
             }
             className="rounded-lg bg-cyan-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-cyan-300 disabled:opacity-45 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -275,6 +277,26 @@ function MitekWorkspace() {
                 <dt className="text-zinc-400">GPU VRAM</dt>
                 <dd className="font-mono tabular-nums text-zinc-200">
                   {state.resources.allocatedVramGb} GiB
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-400">Tryb</dt>
+                <dd className="font-mono text-emerald-400 font-medium">
+                  {state.linuxVmAutonomy?.enabled ? 'Automatyczny 24/7' : 'Ręczny'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-400">Uprawnienia</dt>
+                <dd className="font-mono text-cyan-300 truncate">
+                  {state.linuxVmAutonomy?.adminPrivilegesVm && state.linuxVmAutonomy?.adminPrivilegesMitek1
+                    ? 'Pełny Admin VM & Mitek_1'
+                    : 'Ograniczone'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-zinc-400">Zadanie</dt>
+                <dd className="font-mono text-zinc-200 truncate">
+                  Dowództwo i Infrastruktura Mitek_1
                 </dd>
               </div>
             </dl>
@@ -412,9 +434,11 @@ function MitekWorkspace() {
                 state={state}
                 provisioningVm={provisioningVm}
                 syncing={syncing}
+                linuxVmAutonomyBusy={linuxVmAutonomyBusy}
                 onProvisionVm={provisionMitek1Vm}
                 onUpdateResources={updateResources}
                 onTriggerSync={triggerSync}
+                onAutonomyAction={triggerLinuxVmAutonomyAction}
                 omnipointDaemon={omnipointDaemon}
                 onTriggerOmnipointPulse={triggerOmnipointPulse}
                 onToggleOmnipointDaemon={toggleOmnipointDaemon}
