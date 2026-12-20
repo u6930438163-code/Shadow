@@ -1282,10 +1282,9 @@ export async function handleCloudflareApiRequest(
         'WS /ws/live-transmission',
       ].join('\n');
     } else {
-      const inference = runShadowChat(command, state);
-      output = inference.responseContent;
-      executionModel = inference.model;
-      if (!output.trim()) return edgeJson({ ok: false, error: 'Brak odpowiedzi A97-Omega.' }, 503);
+      const inference = await runQwenChat(command, state, env);
+      if (!inference) return edgeJson({ ok: false, error: 'Brak odpowiedzi Qwen. Polecenie nie zostało wykonane.' }, 503);
+      return edgeJson({ ok: false, executed: false, error: 'Polecenie nie jest obsługiwane przez lokalne narzędzia. Poniżej analiza, nie wynik wykonania.', analysis: inference.responseContent, model: inference.model }, 422);
     }
 
     if (nextLambda !== lambdaOs) {
