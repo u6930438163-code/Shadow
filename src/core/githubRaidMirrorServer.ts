@@ -1351,6 +1351,30 @@ export async function syncGithubProjectLinuxClientBidirectional(
       let confirmedRemoteSha: string | null = null;
       let targetBranch = branch;
 
+      let remoteCommits: GithubCommitRecord[] = [];
+      try {
+        const commitsRes = await fetchFn(`${repoUrl}/commits?per_page=50`, { method: 'GET', headers });
+        if (commitsRes.ok) {
+          const list = (await commitsRes.json()) as Array<{
+            sha?: string;
+            commit?: { message?: string; author?: { name?: string; date?: string }; committer?: { name?: string; date?: string } };
+            files?: Array<unknown>;
+          }>;
+          if (Array.isArray(list)) {
+            remoteCommits = list.map((c) => ({
+              sha: c.sha || '',
+              message: c.commit?.message || '',
+              author: c.commit?.author?.name || c.commit?.committer?.name || 'GitHub',
+              ts: c.commit?.author?.date || c.commit?.committer?.date || nowIso,
+              direction: 'remote-pull' as const,
+              filesCount: Array.isArray(c.files) ? c.files.length : 1,
+            })).filter((c) => c.sha);
+          }
+        }
+      } catch {
+        // non-fatal batch fetch
+      }
+
       const fetchRemoteHeadSha = async (branchName: string): Promise<string | null> => {
         const r = await fetchFn(
           `${repoUrl}/git/ref/heads/${encodeURIComponent(branchName)}`,
@@ -1631,19 +1655,21 @@ export async function syncGithubProjectLinuxClientBidirectional(
         lastRemoteConfirmedAt: nowIso,
         lastSyncError: null,
         commits:
-          pushedFiles > 0
-            ? [
-                {
-                  sha: shortRemoteSha,
-                  message: commitMsg,
-                  author: `${authenticatedUser || owner} (Linux_Shadow_SI_VM)`,
-                  ts: nowIso,
-                  direction: 'bidirectional' as const,
-                  filesCount: refreshedGit.trackedCount,
-                },
-                ...refreshedGit.recentCommits.filter((c) => c.sha !== shortRemoteSha),
-              ].slice(0, 8)
-            : currentGh.commits,
+          remoteCommits.length > 0
+            ? remoteCommits
+            : pushedFiles > 0
+              ? [
+                  {
+                    sha: shortRemoteSha,
+                    message: commitMsg,
+                    author: `${authenticatedUser || owner} (Linux_Shadow_SI_VM)`,
+                    ts: nowIso,
+                    direction: 'bidirectional' as const,
+                    filesCount: refreshedGit.trackedCount,
+                  },
+                  ...refreshedGit.recentCommits.filter((c) => c.sha !== shortRemoteSha),
+                ].slice(0, 30)
+              : currentGh.commits,
         history: [historyEntry, ...currentGh.history].slice(0, 20),
       };
 
